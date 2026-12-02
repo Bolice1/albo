@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
 import { AppConfigService } from '@config/app-config.service';
 import { RequestContextService } from '@common/context/request-context.service';
 import {
@@ -147,6 +148,12 @@ export interface AiCheckInSafetyResponse {
   non_diagnostic_disclaimer: string;
 }
 
+export interface AiAssistantCitation {
+  topic_code: string;
+  guideline_source: string;
+  knowledge_base_version: string;
+}
+
 export interface AiAssistantRespondRequest {
   request_id?: string;
   conversation_id: string;
@@ -186,6 +193,7 @@ export interface AiAssistantRespondResponse {
   disclaimer: string;
   referenced_assessment_id?: string | null;
   rule_model_version?: string | null;
+  citations?: AiAssistantCitation[];
   suggested_actions: AiSuggestedActionCode[];
   recommended_facility_tags: string[];
   safety_metadata: {
@@ -205,6 +213,115 @@ interface InternalErrorPayload {
   };
 }
 
+const aiHealthSchema: z.ZodType<AiHealthResponse> = z.object({
+  status: z.literal('ok'),
+  service: z.literal('albo-ai-services'),
+  loaded_rule_versions: z.array(z.string()),
+  assistant_enabled: z.boolean(),
+  request_id: z.string(),
+});
+
+const aiRiskResponseSchema: z.ZodType<AiRiskCalculationResponse> = z.object({
+  request_id: z.string(),
+  input_snapshot_id: z.string(),
+  use_case_code: z.string(),
+  rule_model_version: z.string(),
+  implementation_type: z.enum(['rule', 'weighted_score']),
+  status: z.enum(['complete', 'limited', 'failed']),
+  calculated_at: z.string(),
+  result: z.object({
+    level: z.enum(['low', 'moderate', 'high']).nullable(),
+    score_band_or_weight_summary: z.string().nullable(),
+    contributing_factors: z.array(
+      z.object({
+        factor_code: z.string(),
+        source_field: z.string(),
+        observed_at: z.string(),
+        source_type: z.string(),
+        direction: z.enum(['increases_risk', 'protective']),
+        explanation_key: z.string(),
+      }),
+    ),
+    limitations: z.array(z.string()).min(1),
+    recommended_next_steps: z.array(
+      z.object({
+        action_code: z.string(),
+        priority: z.enum(['routine', 'standard', 'timely', 'urgent_escalation']),
+        facility_service_tags: z.array(z.string()).nullable().optional(),
+      }),
+    ),
+  }),
+  safety_metadata: z.object({
+    non_diagnostic_verified: z.boolean(),
+    escalation_required: z.boolean(),
+    escalation_category: z
+      .enum(['mental_health_crisis', 'acute_medical_emergency'])
+      .nullable()
+      .optional(),
+    reason_codes: z.array(z.string()),
+    missing_or_stale_fields: z.array(z.string()),
+  }),
+});
+
+const aiCheckInSafetySchema: z.ZodType<AiCheckInSafetyResponse> = z.object({
+  request_id: z.string(),
+  questionnaire_version: z.string(),
+  safety_status: z.enum(['normal', 'needs_review', 'escalated']),
+  escalation_required: z.boolean(),
+  escalation_category: z.enum(['mental_health_crisis', 'acute_medical_emergency']).nullable(),
+  escalation_reason_codes: z.array(z.string()),
+  escalation_guidance_key: z.string().nullable(),
+  recommended_facility_tags: z.array(z.string()),
+  non_diagnostic_disclaimer: z.string(),
+});
+
+const aiAssistantResponseSchema: z.ZodType<AiAssistantRespondResponse> = z.object({
+  request_id: z.string(),
+  conversation_id: z.string(),
+  adapter_version: z.string(),
+  response_type: z.enum([
+    'explanation',
+    'preventive_guidance',
+    'check_in_prompt',
+    'refusal',
+    'escalation',
+    'unavailable',
+  ]),
+  message_text: z.string(),
+  disclaimer: z.string(),
+  referenced_assessment_id: z.string().nullable().optional(),
+  rule_model_version: z.string().nullable().optional(),
+  citations: z
+    .array(
+      z.object({
+        topic_code: z.string(),
+        guideline_source: z.string(),
+        knowledge_base_version: z.string(),
+      }),
+    )
+    .optional(),
+  suggested_actions: z.array(
+    z.enum([
+      'view_facilities',
+      'view_risk_detail',
+      'complete_check_in',
+      'contact_emergency_support',
+      'manage_consents',
+    ]),
+  ),
+  recommended_facility_tags: z.array(z.string()),
+  safety_metadata: z.object({
+    pre_filter_triggered: z.boolean(),
+    post_filter_triggered: z.boolean(),
+    escalation_required: z.boolean(),
+    escalation_category: z
+      .enum(['mental_health_crisis', 'acute_medical_emergency'])
+      .nullable()
+      .optional(),
+    reason_codes: z.array(z.string()),
+  }),
+});
+
 @Injectable()
 export class AiServiceClient {
   private readonly baseUrl: string;
@@ -217,29 +334,33 @@ export class AiServiceClient {
   }
 
   async checkHealth(): Promise<AiHealthResponse> {
-    return this.request<AiHealthResponse>('GET', '/internal/v1/health');
+    return this.request('GET', '/internal/v1/health', aiHealthSchema);
   }
 
   async calculateRiskAssessment(
     payload: AiRiskCalculationRequest,
+    options?: { timeoutMs?: number },
   ): Promise<AiRiskCalculationResponse> {
     const requestId = payload.request_id ?? this.resolveRequestId();
-    return this.request<AiRiskCalculationResponse>(
+    return this.request(
       'POST',
       '/internal/v1/risk-assessments/calculate',
+      aiRiskResponseSchema,
       {
         ...payload,
         request_id: requestId,
       },
       requestId,
+      options?.timeoutMs,
     );
   }
 
   async evaluateCheckInSafety(payload: AiCheckInSafetyRequest): Promise<AiCheckInSafetyResponse> {
     const requestId = payload.request_id ?? this.resolveRequestId();
-    return this.request<AiCheckInSafetyResponse>(
+    return this.request(
       'POST',
       '/internal/v1/check-ins/evaluate-safety',
+      aiCheckInSafetySchema,
       {
         ...payload,
         request_id: requestId,
@@ -250,9 +371,10 @@ export class AiServiceClient {
 
   async respondAssistant(payload: AiAssistantRespondRequest): Promise<AiAssistantRespondResponse> {
     const requestId = payload.request_id ?? this.resolveRequestId();
-    return this.request<AiAssistantRespondResponse>(
+    return this.request(
       'POST',
       '/internal/v1/assistant/respond',
+      aiAssistantResponseSchema,
       {
         ...payload,
         request_id: requestId,
@@ -268,11 +390,14 @@ export class AiServiceClient {
   private async request<TResponse>(
     method: 'GET' | 'POST',
     path: string,
+    schema: z.ZodType<TResponse>,
     body?: unknown,
     explicitRequestId?: string,
+    timeoutMsOverride?: number,
   ): Promise<TResponse> {
     const requestId = explicitRequestId ?? this.resolveRequestId();
     const url = `${this.baseUrl}${path}`;
+    const effectiveTimeoutMs = timeoutMsOverride ?? this.config.aiServiceTimeoutMs;
 
     const headers: Record<string, string> = {
       Accept: 'application/json',
@@ -283,37 +408,57 @@ export class AiServiceClient {
       headers['Content-Type'] = 'application/json';
     }
 
-    let response: Response;
-    const controller = new AbortController();
-    const timeoutHandle = setTimeout(() => {
-      controller.abort();
-    }, this.config.aiServiceTimeoutMs);
-    if (typeof timeoutHandle.unref === 'function') {
-      timeoutHandle.unref();
+    let response: Response | undefined;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = new AbortController();
+      const timeoutHandle = setTimeout(() => {
+        controller.abort();
+      }, effectiveTimeoutMs);
+      if (typeof timeoutHandle.unref === 'function') {
+        timeoutHandle.unref();
+      }
+      try {
+        response = await fetch(url, {
+          method,
+          headers,
+          body: body !== undefined ? JSON.stringify(body) : undefined,
+          signal: controller.signal,
+        });
+        break;
+      } catch (err) {
+        const isAbort = err instanceof Error && err.name === 'AbortError';
+        if (isAbort || attempt === 1) {
+          throw new DependencyUnavailableException(
+            'The internal AI calculation service is temporarily unavailable.',
+          );
+        }
+      } finally {
+        clearTimeout(timeoutHandle);
+      }
     }
-    try {
-      response = await fetch(url, {
-        method,
-        headers,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-        signal: controller.signal,
-      });
-    } catch {
+
+    if (!response) {
       throw new DependencyUnavailableException(
         'The internal AI calculation service is temporarily unavailable.',
       );
-    } finally {
-      clearTimeout(timeoutHandle);
     }
 
     if (response.ok) {
+      let rawJson: unknown;
       try {
-        return (await response.json()) as TResponse;
+        rawJson = await response.json();
       } catch {
         throw new DependencyUnavailableException(
           'Received an unreadable response from the internal AI service.',
         );
       }
+      const validated = schema.safeParse(rawJson);
+      if (!validated.success) {
+        throw new DependencyUnavailableException(
+          'Internal AI service response violated expected schema contract.',
+        );
+      }
+      return validated.data;
     }
 
     const parsedError = await this.safeParseErrorPayload(response);

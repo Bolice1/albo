@@ -66,6 +66,8 @@ def _resolve_threshold_band(
 def evaluate_with_spec(
     request: RiskCalculationRequest,
     spec: RuleSetSpec,
+    *,
+    strict_field_scope: bool = False,
 ) -> RiskCalculationResponse:
     """Execute Steps 2-8 purely against `(request, spec)` with zero wall-clock or I/O access."""
     # Step 2: Deterministic acute emergency & self-harm safety gate
@@ -109,7 +111,9 @@ def evaluate_with_spec(
         )
 
     # Step 3: Completeness, physiological range, quality, and freshness check
-    validated = validate_snapshot_inputs(request, spec.fields)
+    validated = validate_snapshot_inputs(
+        request, spec.fields, strict_field_scope=strict_field_scope
+    )
     if not validated.is_complete_for_scoring:
         missing_joined = ", ".join(validated.missing_or_stale_fields)
         degraded_limitation = (
@@ -288,4 +292,4 @@ def evaluate_risk_assessment(
         request.rule_model_version,
         enabled_versions=enabled_versions,
     )
-    return evaluate_with_spec(request, spec)
+    return evaluate_with_spec(request, spec, strict_field_scope=True)

@@ -1,14 +1,14 @@
 import { Module } from '@nestjs/common';
-import { DIRECTIONS_ADAPTER, SandboxDirectionsAdapter } from './directions.adapter';
+import { DIRECTIONS_ADAPTER, HttpDirectionsAdapter } from './directions.adapter';
 
 @Module({
   providers: [
-    SandboxDirectionsAdapter,
+    HttpDirectionsAdapter,
     {
       provide: DIRECTIONS_ADAPTER,
-      useExisting: SandboxDirectionsAdapter,
+      useExisting: HttpDirectionsAdapter,
     },
   ],
-  exports: [DIRECTIONS_ADAPTER, SandboxDirectionsAdapter],
+  exports: [DIRECTIONS_ADAPTER, HttpDirectionsAdapter],
 })
 export class MapsModule {}

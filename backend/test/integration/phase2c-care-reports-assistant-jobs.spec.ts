@@ -8,12 +8,14 @@ import { PrismaService } from '@database/prisma.service';
 import { RedisService } from '@database/redis.service';
 import { seedSyntheticBaseline } from '@database/seeds/seed-synthetic';
 import { signSyntheticTestJwt } from '@integrations/identity/oidc-jwt-verifier.service';
-import { SandboxDirectionsAdapter } from '@integrations/maps/directions.adapter';
-import { SandboxExternalNotificationAdapter } from '@integrations/notifications/notification-channel.adapter';
 import { JobsService } from '@jobs/jobs.service';
 import { NotificationsReportsService } from '@modules/notifications-reports/notifications-reports.service';
 import { AppModule } from '../../src/app.module';
 import { configureHttpApplication } from '../../src/bootstrap';
+import {
+  RoutingAndWebhookTestServer,
+  startRoutingAndWebhookTestServer,
+} from '../helpers/protocol-test-servers.helper';
 import {
   applySyntheticTestEnv,
   resetTestDatabase,
@@ -24,8 +26,7 @@ describe('Phase 2C Integration: PostGIS Care Access, Provider Portal, Reports (M
   let app: INestApplication;
   let prisma: PrismaService;
   let redis: RedisService;
-  let directionsAdapter: SandboxDirectionsAdapter;
-  let notificationAdapter: SandboxExternalNotificationAdapter;
+  let protocolServer: RoutingAndWebhookTestServer;
   let notificationsReportsService: NotificationsReportsService;
   let jobsService: JobsService;
   const capturedLogs: string[] = [];
@@ -40,10 +41,16 @@ describe('Phase 2C Integration: PostGIS Care Access, Provider Portal, Reports (M
   }
 
   beforeAll(async () => {
+    protocolServer = await startRoutingAndWebhookTestServer();
     applySyntheticTestEnv({
       FEATURE_PROVIDER_PORTAL_ENABLED: 'true',
       FEATURE_ASSISTANT_ENABLED: 'true',
       FEATURE_CHECKINS_ENABLED: 'true',
+      ROUTING_API_BASE_URL: protocolServer.baseUrl,
+      SMS_WEBHOOK_URL: protocolServer.smsWebhookUrl,
+      PUSH_WEBHOOK_URL: protocolServer.pushWebhookUrl,
+      SMTP_HOST: '127.0.0.1',
+      SMTP_PORT: '1025',
     });
 
     const logStream = new Writable({
@@ -68,17 +75,15 @@ describe('Phase 2C Integration: PostGIS Care Access, Provider Portal, Reports (M
 
     prisma = app.get(PrismaService);
     redis = app.get(RedisService);
-    directionsAdapter = app.get(SandboxDirectionsAdapter);
-    notificationAdapter = app.get(SandboxExternalNotificationAdapter);
     notificationsReportsService = app.get(NotificationsReportsService);
     jobsService = app.get(JobsService);
   });
 
   beforeEach(async () => {
     capturedLogs.length = 0;
-    directionsAdapter.setSimulatedAvailable(true);
-    notificationAdapter.setSimulatedFailure(null);
-    notificationAdapter.clearRecordedDeliveries();
+    protocolServer.setRoutingAvailable(true);
+    protocolServer.setWebhookStatus(200);
+    protocolServer.clearRecordedWebhooks();
     await redis.getClient().flushdb();
     await resetTestDatabase(prisma);
     await seedSyntheticBaseline(prisma, 'test');
@@ -90,6 +95,9 @@ describe('Phase 2C Integration: PostGIS Care Access, Provider Portal, Reports (M
     }
     if (app) {
       await app.close();
+    }
+    if (protocolServer) {
+      await protocolServer.close();
     }
   });
 
@@ -123,8 +131,16 @@ describe('Phase 2C Integration: PostGIS Care Access, Provider Portal, Reports (M
     expect(nearest.last_verified_at).toBeDefined();
     expect(nearest.availability_caveat).toContain('does not guarantee');
 
-    // Directions fallback when map adapter is unavailable (SYSTEM_DESIGN.md §16)
-    directionsAdapter.setSimulatedAvailable(false);
+    // Real HTTP OSRM directions when routing service is available
+    const okDetailRes = await request(app.getHttpServer())
+      .get(`/api/v1/facilities/${nearest.id}?from_lat=${kigaliLat}&from_lng=${kigaliLng}`)
+      .set('Authorization', `Bearer ${citizenToken}`)
+      .expect(200);
+    expect(okDetailRes.body.data.directions.directions_available).toBe(true);
+    expect(okDetailRes.body.data.directions.distance_km).toBe(4.3);
+
+    // Directions fallback when upstream OSRM routing HTTP endpoint returns 503 (SYSTEM_DESIGN.md §16)
+    protocolServer.setRoutingAvailable(false);
     const detailRes = await request(app.getHttpServer())
       .get(`/api/v1/facilities/${nearest.id}?from_lat=${kigaliLat}&from_lng=${kigaliLng}`)
       .set('Authorization', `Bearer ${citizenToken}`)
@@ -395,7 +411,23 @@ describe('Phase 2C Integration: PostGIS Care Access, Provider Portal, Reports (M
     });
     expect(quietDispatched.find((n) => n.channel === 'in_app')?.status).toBe('delivered');
     expect(quietDispatched.find((n) => n.channel === 'sms')?.status).toBe('suppressed');
-    expect(notificationAdapter.getRecordedDeliveries().length).toBe(0);
+    expect(protocolServer.recordedWebhookBodies.length).toBe(0);
+
+    // Outside quiet hours (12:00 UTC = 14:00 Africa/Kigali) -> real HTTP SMS webhook gateway receives zero-PHI payload!
+    const daytimeDispatched = await notificationsReportsService.dispatchPreventiveNotification({
+      userAccountId: citizenAId,
+      category: 'preventive_checkin_reminder',
+      titleKey: 'notif.preventive.reminder_title',
+      bodyKey: 'notif.preventive.reminder_body',
+      inAppTargetPath: '/dashboard',
+      externalChannels: ['sms'],
+      referenceTime: new Date('2026-11-24T12:00:00Z'),
+    });
+    expect(daytimeDispatched.find((n) => n.channel === 'sms')?.status).toBe('sent');
+    expect(protocolServer.recordedWebhookBodies.length).toBe(1);
+    expect(protocolServer.recordedWebhookBodies[0].title_key).toBe(
+      'notif.preventive.reminder_title',
+    );
 
     // Add synthetic input + risk assessment, then verify `/me/trends` and `/me/reports`
     await request(app.getHttpServer())
@@ -433,6 +465,7 @@ describe('Phase 2C Integration: PostGIS Care Access, Provider Portal, Reports (M
 
     const reportId = createReportRes.body.data.id as string;
     expect(createReportRes.body.data.status).toBe(ReportStatus.ready);
+    expect(createReportRes.body.data.download).not.toBeNull();
 
     // Owner fetches report -> receives <= 300s presigned MinIO URL; verify actual MinIO download!
     const ownerReportRes = await request(app.getHttpServer())
@@ -588,9 +621,7 @@ describe('Phase 2C Integration: PostGIS Care Access, Provider Portal, Reports (M
     expect(capturedLogs.join('\n')).not.toContain(secretCrisisMsg);
 
     // 4. BullMQ background worker consent re-check (T-044):
-    // Request a deferred report, withdraw consent BEFORE BullMQ worker processes it -> skipped with CONSENT_WITHDRAWN!
-    await jobsService.startWorkers();
-
+    // Request a deferred report (automatically enqueued into BullMQ), withdraw consent BEFORE starting BullMQ worker -> skipped with CONSENT_WITHDRAWN!
     const deferredReportRes = await request(app.getHttpServer())
       .post('/api/v1/me/reports')
       .set('Authorization', `Bearer ${citizenAToken}`)
@@ -608,9 +639,9 @@ describe('Phase 2C Integration: PostGIS Care Access, Provider Portal, Reports (M
       .set('Authorization', `Bearer ${citizenAToken}`)
       .expect(200);
 
-    await jobsService.enqueueReportGeneration({ report_id: deferredReportId });
+    await jobsService.startWorkers();
 
-    // Wait briefly for BullMQ worker to pick up and complete the job
+    // Wait briefly for BullMQ worker to pick up the automatically enqueued job and complete
     let processedReport = await prisma.report.findUniqueOrThrow({
       where: { id: deferredReportId },
     });

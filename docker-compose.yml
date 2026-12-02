@@ -1,7 +1,7 @@
 # Albo Backend & AI Services Full Local Stack
-# Reference: docs/05-development-standards/DEPLOYMENT.md §2 & ADR-008 / ADR-016
-# Note: Only `core-api` publishes a host port (bound strictly to 127.0.0.1:4000).
-# `postgres`, `redis`, `minio`, `ai-services`, and `job-worker` remain isolated on `private`.
+# Reference: docs/05-development-standards/DEPLOYMENT.md §2 & ADR-008 / ADR-016 / ADR-018
+# Note: `core-api` (127.0.0.1:4000) and `minio` S3 presigned download port (127.0.0.1:9000) bind strictly to localhost.
+# `postgres`, `redis`, `ai-services`, and `job-worker` remain isolated on `private`.
 
 services:
   postgres:
@@ -17,7 +17,7 @@ services:
     networks:
       - private
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-albo_dev}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-albo_dev}"]
       interval: 5s
       timeout: 5s
       retries: 12
@@ -36,15 +36,18 @@ services:
       retries: 10
 
   minio:
-    image: elestio/minio:latest
+    image: elestio/minio@sha256:25348a257f1ece1b192f25f6cd9854618fa86422ac87b494b5d4e629c556d4bd
     restart: unless-stopped
     command: server /data --console-address ":9001"
+    ports:
+      - "127.0.0.1:9000:9000"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin} # ggignore
     volumes:
       - albo_minio_data:/data
     networks:
+      - edge
       - private
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/live"]
@@ -52,10 +55,20 @@ services:
       timeout: 5s
       retries: 6
 
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+    networks:
+      - edge
+      - private
+
   migrate:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      target: migrator
     command: ["bun", "x", "prisma", "migrate", "deploy"]
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-albo_dev}?schema=public # ggignore
@@ -95,6 +108,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      target: runtime
     restart: unless-stopped
     ports:
       - "127.0.0.1:4000:4000"
@@ -106,14 +120,19 @@ services:
       AI_SERVICE_URL: http://ai-services:8000
       AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-example_placeholder_internal_service_token_local_only} # ggignore
       AI_SERVICE_TIMEOUT_MS: "2000"
+      AI_SERVICE_WORKER_TIMEOUT_MS: "8000"
       JWT_ISSUER: ${JWT_ISSUER:-https://auth.synthetic.albo.invalid}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-albo-core-api}
       JWT_HS256_SECRET: ${JWT_HS256_SECRET:-example_placeholder_jwt_signing_secret_key_local_only} # ggignore
       S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://127.0.0.1:9000}
       S3_REGION: us-east-1
       S3_BUCKET: ${S3_BUCKET:-albo-synthetic-reports}
       S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
       S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin} # ggignore
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_FROM: ${SMTP_FROM:-no-reply@albo.invalid}
       CORS_ALLOWED_ORIGINS: http://localhost:3000
       FEATURE_ASSISTANT_ENABLED: ${FEATURE_ASSISTANT_ENABLED:-false}
       FEATURE_PROVIDER_PORTAL_ENABLED: ${FEATURE_PROVIDER_PORTAL_ENABLED:-false}
@@ -138,6 +157,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      target: runtime
     command: ["bun", "dist/worker.js"]
     restart: unless-stopped
     environment:
@@ -148,14 +168,19 @@ services:
       AI_SERVICE_URL: http://ai-services:8000
       AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-example_placeholder_internal_service_token_local_only} # ggignore
       AI_SERVICE_TIMEOUT_MS: "2000"
+      AI_SERVICE_WORKER_TIMEOUT_MS: "8000"
       JWT_ISSUER: ${JWT_ISSUER:-https://auth.synthetic.albo.invalid}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-albo-core-api}
       JWT_HS256_SECRET: ${JWT_HS256_SECRET:-example_placeholder_jwt_signing_secret_key_local_only} # ggignore
       S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://127.0.0.1:9000}
       S3_REGION: us-east-1
       S3_BUCKET: ${S3_BUCKET:-albo-synthetic-reports}
       S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
       S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin} # ggignore
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_FROM: ${SMTP_FROM:-no-reply@albo.invalid}
       CORS_ALLOWED_ORIGINS: http://localhost:3000
       FEATURE_ASSISTANT_ENABLED: ${FEATURE_ASSISTANT_ENABLED:-false}
       FEATURE_PROVIDER_PORTAL_ENABLED: ${FEATURE_PROVIDER_PORTAL_ENABLED:-false}

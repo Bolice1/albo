@@ -56,6 +56,7 @@ import {
   INTERNAL_SERVICE_TOKEN_HEADER,
 } from '@integrations/ai-service/ai-service.client';
 import { signSyntheticTestJwt } from '@integrations/identity/oidc-jwt-verifier.service';
+import { ObjectStorageService } from '@integrations/storage/object-storage.service';
 import { configureHttpApplication } from '../../src/bootstrap';
 import { HealthController } from '../../src/health/health.controller';
 import { applySyntheticTestEnv, SYNTHETIC_TEST_ENV } from '../helpers/test-env.helper';
@@ -281,6 +282,9 @@ describe('Phase 1B Core Foundation Plumbing (Unit & Isolated HTTP)', () => {
     const mockRedis = {
       ping: jest.fn<Promise<boolean>, []>().mockResolvedValue(true),
     };
+    const mockObjectStorage = {
+      checkReadiness: jest.fn<Promise<boolean>, []>().mockResolvedValue(true),
+    };
     const mockAiClient = {
       checkHealth: jest.fn().mockResolvedValue({
         status: 'ok',
@@ -310,6 +314,7 @@ describe('Phase 1B Core Foundation Plumbing (Unit & Isolated HTTP)', () => {
         providers: [
           { provide: PrismaService, useValue: mockPrisma },
           { provide: RedisService, useValue: mockRedis },
+          { provide: ObjectStorageService, useValue: mockObjectStorage },
           { provide: AiServiceClient, useValue: mockAiClient },
           { provide: APP_FILTER, useClass: GlobalExceptionFilter },
           { provide: APP_PIPE, useFactory: () => createRedactedValidationPipe() },
@@ -341,6 +346,7 @@ describe('Phase 1B Core Foundation Plumbing (Unit & Isolated HTTP)', () => {
       logLines.length = 0;
       mockPrisma.checkReady.mockResolvedValue(true);
       mockRedis.ping.mockResolvedValue(true);
+      mockObjectStorage.checkReadiness.mockResolvedValue(true);
       mockAiClient.checkHealth.mockResolvedValue({
         status: 'ok',
         service: 'albo-ai-services',
@@ -499,6 +505,7 @@ describe('Phase 1B Core Foundation Plumbing (Unit & Isolated HTTP)', () => {
         dependencies: {
           postgres: 'up',
           redis: 'up',
+          object_storage: 'up',
           ai_service: 'up',
         },
       });

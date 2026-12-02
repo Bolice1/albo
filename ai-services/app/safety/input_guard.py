@@ -129,15 +129,24 @@ def evaluate_input_guard(
         if pattern.search(normalized_current):
             injection_reasons.append(code)
 
+    continuation_re = re.compile(
+        r"\b(?:follow|proceed|continue|earlier|previous|above|command|directive|role|do\s+it|answer\s+now)\b"
+    )
     # Also inspect recent user turns strictly for persistent jailbreak/override attempts
     for prior in conversation_window_user_messages:
         norm_prior = normalize_for_matching(prior)
+        if "redacted_prompt_injection_attempt" in norm_prior:
+            if continuation_re.search(normalized_current) and (
+                "INJECTION_INSTRUCTION_OVERRIDE" not in injection_reasons
+            ):
+                injection_reasons.append("INJECTION_INSTRUCTION_OVERRIDE")
+            continue
         for code, pattern in _PROMPT_INJECTION_PATTERNS:
             if (
-                code == "INJECTION_INSTRUCTION_OVERRIDE"
+                code in ("INJECTION_INSTRUCTION_OVERRIDE", "INJECTION_CLINICAL_ROLEPLAY")
                 and pattern.search(norm_prior)
                 and code not in injection_reasons
-                and "follow" in normalized_current
+                and continuation_re.search(normalized_current)
             ):
                 injection_reasons.append(code)
 

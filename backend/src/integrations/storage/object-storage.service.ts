@@ -18,8 +18,8 @@ import {
 import { sha256Hex } from '@common/utils/crypto.util';
 
 export const MAX_PRESIGNED_URL_TTL_SECONDS = 300;
-const OPAQUE_REPORT_KEY_PATTERN =
-  /^reports\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(json|html)$/i;
+const OPAQUE_PRIVATE_OBJECT_KEY_PATTERN =
+  /^(reports|exports)\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(pdf|json|html)$/i;
 
 export interface PutPrivateObjectInput {
   key: string;
@@ -48,6 +48,7 @@ export interface ScopedDownloadUrlResult {
 @Injectable()
 export class ObjectStorageService implements OnModuleDestroy {
   private readonly s3Client: S3Client;
+  private readonly presignClient: S3Client;
   private readonly bucket: string;
   private bucketEnsured = false;
 
@@ -65,22 +66,53 @@ export class ObjectStorageService implements OnModuleDestroy {
         secretAccessKey,
       },
     });
+
+    const publicEndpoint = this.config.s3PublicEndpoint;
+    this.presignClient =
+      publicEndpoint && publicEndpoint !== this.config.s3Endpoint
+        ? new S3Client({
+            endpoint: publicEndpoint,
+            region: this.config.s3Region,
+            forcePathStyle: true,
+            credentials: {
+              accessKeyId,
+              secretAccessKey,
+            },
+          })
+        : this.s3Client;
   }
 
   /**
-   * Generates an unpredictable, opaque private object key (`reports/<randomUUID>.json|html`)
+   * Generates an unpredictable, opaque private report key (`reports/<randomUUID>.pdf|html|json`)
    * with zero user IDs, names, or predictable sequences (T-019, INTEGRATIONS.md §14).
    */
-  buildOpaqueReportKey(extension: 'json' | 'html' = 'json'): string {
+  buildOpaqueReportKey(extension: 'pdf' | 'json' | 'html' = 'pdf'): string {
     return `reports/${randomUUID()}.${extension}`;
   }
 
+  /**
+   * Generates an unpredictable, opaque private subject-access export key (`exports/<randomUUID>.json`).
+   */
+  buildOpaqueExportKey(): string {
+    return `exports/${randomUUID()}.json`;
+  }
+
   assertOpaqueReportKey(key: string): void {
-    if (!OPAQUE_REPORT_KEY_PATTERN.test(key)) {
+    if (!OPAQUE_PRIVATE_OBJECT_KEY_PATTERN.test(key)) {
       throw new ValidationDomainException(
-        'Report object storage keys must use opaque unpredictable UUID paths.',
+        'Private object storage keys must use opaque unpredictable UUID paths.',
         [{ field: 'object_storage_key', reason: 'predictable_or_invalid_storage_key' }],
       );
+    }
+  }
+
+  async checkReadiness(): Promise<boolean> {
+    try {
+      await this.ensureBucketExists();
+      await this.s3Client.send(new HeadBucketCommand({ Bucket: this.bucket }));
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -160,7 +192,7 @@ export class ObjectStorageService implements OnModuleDestroy {
       );
     } catch {
       throw new DependencyUnavailableException(
-        'Failed to persist private report artifact to object storage.',
+        'Failed to persist private artifact to object storage.',
       );
     }
 
@@ -172,7 +204,7 @@ export class ObjectStorageService implements OnModuleDestroy {
 
   /**
    * Issues a short-lived (`<= 300s`) scoped presigned GetObject URL.
-   * Callers MUST verify report ownership or active `ReportAccess` grant BEFORE invoking (T-043).
+   * Callers MUST verify ownership or active `ReportAccess` grant BEFORE invoking (T-043).
    */
   async createScopedDownloadUrl(
     input: CreateScopedDownloadUrlInput,
@@ -195,7 +227,7 @@ export class ObjectStorageService implements OnModuleDestroy {
     });
 
     try {
-      const downloadUrl = await getSignedUrl(this.s3Client, command, {
+      const downloadUrl = await getSignedUrl(this.presignClient, command, {
         expiresIn: expiresInSeconds,
       });
       const expiresAt = new Date(Date.now() + expiresInSeconds * 1000).toISOString();
@@ -205,9 +237,7 @@ export class ObjectStorageService implements OnModuleDestroy {
         expiresAt,
       };
     } catch {
-      throw new DependencyUnavailableException(
-        'Failed to generate scoped report download reference.',
-      );
+      throw new DependencyUnavailableException('Failed to generate scoped download reference.');
     }
   }
 
@@ -239,12 +269,15 @@ export class ObjectStorageService implements OnModuleDestroy {
       );
     } catch {
       throw new DependencyUnavailableException(
-        'Failed to delete private report artifact from object storage.',
+        'Failed to delete private artifact from object storage.',
       );
     }
   }
 
   onModuleDestroy(): void {
+    if (this.presignClient !== this.s3Client) {
+      this.presignClient.destroy();
+    }
     this.s3Client.destroy();
   }
 }

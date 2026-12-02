@@ -20,6 +20,54 @@ interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
 }
 
+const PRE_AUTH_IP_LIMIT_PER_MIN = 600;
+const PRE_AUTH_IP_WINDOW_SECONDS = 60;
+
+/**
+ * Pre-authentication per-IP rate limiter executed BEFORE `JwtAuthGuard` (`SECURITY.md` §3, `API_DOCUMENTATION.md` §10)
+ * so brute-force or malformed token floods cannot bypass rate limiting.
+ */
+@Injectable()
+export class PreAuthIpRateLimitGuard implements CanActivate {
+  constructor(private readonly redis: RedisService) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const http = context.switchToHttp();
+    const request = http.getRequest<Request>();
+    const response = http.getResponse<Response>();
+
+    const path = request.path ?? '';
+    if (path.startsWith('/health/')) {
+      return true;
+    }
+
+    const ipKey = request.ip ?? 'anonymous-ip';
+    const windowBucket = Math.floor(Date.now() / (PRE_AUTH_IP_WINDOW_SECONDS * 1000));
+    const redisKey = `albo:rl:preauth_ip:${ipKey}:${windowBucket}`;
+
+    let count: number;
+    let ttlSeconds: number;
+    try {
+      const result = await this.redis.incrementRateLimitWindow(
+        redisKey,
+        PRE_AUTH_IP_WINDOW_SECONDS,
+      );
+      count = result.count;
+      ttlSeconds = result.ttlSeconds;
+    } catch {
+      // Degrade gracefully when Redis is transiently unavailable (health/ready reports degraded status)
+      return true;
+    }
+
+    if (count > PRE_AUTH_IP_LIMIT_PER_MIN) {
+      response.setHeader('Retry-After', String(ttlSeconds));
+      throw new RateLimitExceededException();
+    }
+
+    return true;
+  }
+}
+
 @Injectable()
 export class RateLimitGuard implements CanActivate {
   constructor(
@@ -45,10 +93,15 @@ export class RateLimitGuard implements CanActivate {
     const windowBucket = Math.floor(Date.now() / (options.windowSeconds * 1000));
     const redisKey = `albo:rl:${options.category}:${actorKey}:${windowBucket}`;
 
-    const { count, ttlSeconds } = await this.redis.incrementRateLimitWindow(
-      redisKey,
-      options.windowSeconds,
-    );
+    let count: number;
+    let ttlSeconds: number;
+    try {
+      const res = await this.redis.incrementRateLimitWindow(redisKey, options.windowSeconds);
+      count = res.count;
+      ttlSeconds = res.ttlSeconds;
+    } catch {
+      return true;
+    }
 
     const remaining = Math.max(0, options.limit - count);
     response.setHeader('X-RateLimit-Limit', String(options.limit));

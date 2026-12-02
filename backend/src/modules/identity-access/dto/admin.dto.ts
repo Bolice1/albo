@@ -56,6 +56,22 @@ export class CreateOrganizationMembershipDto {
   role_code!: RoleCode;
 }
 
+export const APPROVED_PROVIDER_ASSIGNMENT_SCOPES = [
+  'view_summary',
+  'view_health_inputs',
+  'view_risk_assessments',
+  'record_follow_up',
+  'create_referral',
+  'initiate_consultation',
+  'overview:read',
+  'health_inputs:read',
+  'risk_assessments:read',
+  'follow_ups:read',
+  'follow_ups:write',
+  'referrals:write',
+  'consultations:write',
+] as const;
+
 export class CreateProviderAssignmentDto {
   @IsUUID()
   provider_user_id!: string;
@@ -70,7 +86,7 @@ export class CreateProviderAssignmentDto {
   @ArrayMinSize(1)
   @ArrayMaxSize(16)
   @IsString({ each: true })
-  @Matches(/^[a-z0-9][a-z0-9_:.-]{2,63}$/, { each: true })
+  @IsIn(APPROVED_PROVIDER_ASSIGNMENT_SCOPES, { each: true })
   allowed_scopes!: string[];
 
   @IsOptional()
@@ -97,7 +113,7 @@ export class UpdateProviderAssignmentDto {
   @ArrayMinSize(1)
   @ArrayMaxSize(16)
   @IsString({ each: true })
-  @Matches(/^[a-z0-9][a-z0-9_:.-]{2,63}$/, { each: true })
+  @IsIn(APPROVED_PROVIDER_ASSIGNMENT_SCOPES, { each: true })
   allowed_scopes?: string[];
 
   @IsOptional()

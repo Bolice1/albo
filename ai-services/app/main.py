@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 from model_adapters.assistant_adapter import (
     AssistantModelAdapter,
+    OpenAICompatibleAssistantAdapter,
     TemplateGuidedAssistantAdapter,
 )
 from model_adapters.risk_adapter import DeterministicRuleEngineAdapter, RiskModelAdapter
@@ -18,6 +19,19 @@ from app.middleware import (
     RequestLoggingMiddleware,
 )
 from app.routes import build_internal_v1_router
+
+
+def _build_default_assistant_adapter(settings: Settings) -> AssistantModelAdapter:
+    if settings.ASSISTANT_PROVIDER == "openai_compatible":
+        assert settings.LLM_API_BASE_URL is not None  # noqa: S101
+        assert settings.LLM_MODEL_ID is not None  # noqa: S101
+        return OpenAICompatibleAssistantAdapter(
+            base_url=settings.LLM_API_BASE_URL,
+            model_id=settings.LLM_MODEL_ID,
+            api_key=settings.LLM_API_KEY,
+            timeout_seconds=settings.LLM_TIMEOUT_SECONDS,
+        )
+    return TemplateGuidedAssistantAdapter()
 
 
 def create_app(
@@ -44,11 +58,20 @@ def create_app(
 
     app.state.settings = resolved_settings
     app.state.logger = logger
+    app.state.telemetry_counters = {
+        "risk_calculations_total": 0,
+        "checkin_screens_total": 0,
+        "assistant_turns_total": 0,
+        "safety_escalations_total": 0,
+        "safety_refusals_total": 0,
+    }
     app.state.risk_adapter = (
         risk_adapter if risk_adapter is not None else DeterministicRuleEngineAdapter()
     )
     app.state.assistant_adapter = (
-        assistant_adapter if assistant_adapter is not None else TemplateGuidedAssistantAdapter()
+        assistant_adapter
+        if assistant_adapter is not None
+        else _build_default_assistant_adapter(resolved_settings)
     )
 
     register_exception_handlers(app, logger)

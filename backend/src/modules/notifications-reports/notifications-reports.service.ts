@@ -12,6 +12,7 @@ import {
   ReportStatus,
   RiskLevel,
 } from '@prisma/client';
+import { getRwandaAreaQueryVariants } from '@common/constants/rwanda-areas.constant';
 import { AuthenticatedPrincipal } from '@common/decorators/authenticated-principal.interface';
 import {
   ConflictDomainException,
@@ -34,6 +35,7 @@ import {
   NotificationChannelAdapter,
 } from '@integrations/notifications/notification-channel.adapter';
 import { ObjectStorageService } from '@integrations/storage/object-storage.service';
+import { QueueProducerService } from '@jobs/queue-producer.service';
 import { AuditService } from '@modules/audit/audit.service';
 import { ConsentService } from '@modules/consent/consent.service';
 import { AccessPolicyService } from '@modules/identity-access/access-policy.service';
@@ -45,6 +47,12 @@ import {
   RequestReportDto,
   UpdateNotificationPreferencesDto,
 } from './dto/notifications-reports.dto';
+import {
+  PrintableReportArtifactPayload,
+  renderPreventiveReportHtml,
+  renderPreventiveReportPdf,
+  ReportFormat,
+} from './report-artifact.renderer';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const REPORT_TEMPLATE_VERSION = 'albo-printable-report-v1.0.0';
@@ -90,6 +98,7 @@ export interface DispatchPreventiveNotificationInput {
   inAppTargetPath?: string | null;
   sourceReference?: string | null;
   externalChannels?: ExternalNotificationChannel[];
+  deferExternalDelivery?: boolean;
   referenceTime?: Date;
   idempotencyKeyPrefix?: string;
 }
@@ -155,6 +164,7 @@ export interface ReportView {
   id: string;
   user_account_id: string;
   status: ReportStatus;
+  format: ReportFormat;
   period_start: string;
   period_end: string;
   included_categories: string[];
@@ -180,6 +190,7 @@ export class NotificationsReportsService {
     private readonly accessPolicy: AccessPolicyService,
     private readonly auditService: AuditService,
     private readonly objectStorage: ObjectStorageService,
+    private readonly queueProducer: QueueProducerService,
     @Inject(NOTIFICATION_CHANNEL_ADAPTER)
     private readonly notificationAdapter: NotificationChannelAdapter,
   ) {}
@@ -195,6 +206,14 @@ export class NotificationsReportsService {
     dto: UpdateNotificationPreferencesDto,
   ): Promise<NotificationPreferenceView> {
     this.accessPolicy.assertCitizenSelf(principal);
+
+    if (dto.email_enabled === true || dto.sms_enabled === true || dto.push_enabled === true) {
+      await this.consentService.requireActiveConsent(
+        principal.userAccountId,
+        'notifications_delivery',
+        'v1',
+      );
+    }
 
     if (dto.enabled_categories) {
       const invalid = dto.enabled_categories.filter(
@@ -455,6 +474,14 @@ export class NotificationsReportsService {
           },
         });
 
+        if (input.deferExternalDelivery) {
+          await this.queueProducer.enqueueNotificationDelivery({
+            notification_id: pendingRow.id,
+          });
+          createdNotifications.push(pendingRow);
+          continue;
+        }
+
         const deliveredRow = await this.deliverPendingExternalNotification(pendingRow.id);
         createdNotifications.push(deliveredRow);
       }
@@ -500,6 +527,7 @@ export class NotificationsReportsService {
 
     const dispatchResult = await this.notificationAdapter.sendExternalNotification({
       notificationId: existing.id,
+      userAccountId: existing.userAccountId,
       channel: existing.channel as ExternalNotificationChannel,
       category: existing.category,
       titleKey: existing.titleKey,
@@ -585,9 +613,10 @@ export class NotificationsReportsService {
         select: { administrativeAreaCode: true },
       });
       if (profile?.administrativeAreaCode) {
+        const areaVariants = getRwandaAreaQueryVariants(profile.administrativeAreaCode);
         const obsRows = await this.prisma.environmentalObservation.findMany({
           where: {
-            locationAreaId: profile.administrativeAreaCode,
+            locationAreaId: { in: areaVariants },
             observedAt: { gte: periodStart, lte: periodEnd },
           },
           include: { dataSource: true },
@@ -697,6 +726,8 @@ export class NotificationsReportsService {
       ]);
     }
 
+    const requestedFormat: ReportFormat = dto.format ?? 'json';
+
     const created = await this.prisma.$transaction(async (tx) => {
       const report = await tx.report.create({
         data: {
@@ -705,7 +736,7 @@ export class NotificationsReportsService {
           periodStart,
           periodEnd,
           includedCategories: categories,
-          sourceSummary: {},
+          sourceSummary: { requested_format: requestedFormat },
           templateVersion: REPORT_TEMPLATE_VERSION,
         },
       });
@@ -721,6 +752,7 @@ export class NotificationsReportsService {
           purposeCode: 'report_generation',
           metadata: {
             template_version: REPORT_TEMPLATE_VERSION,
+            format: requestedFormat,
             included_categories: categories,
             deferred: Boolean(dto.defer_generation),
           },
@@ -732,15 +764,17 @@ export class NotificationsReportsService {
     });
 
     if (dto.defer_generation) {
+      await this.queueProducer.enqueueReportGeneration({ report_id: created.id });
       return this.toReportView(created, null);
     }
 
     const generated = await this.generateReportById(created.id);
-    return this.toReportView(generated, null);
+    const download = await this.issueReportDownloadIfReady(generated, new Date());
+    return this.toReportView(generated, download);
   }
 
   /**
-   * Generates the printable report bundle, uploads to private S3/MinIO object storage,
+   * Generates the printable report bundle (PDF, HTML, or JSON), uploads to private S3/MinIO object storage,
    * and transitions `queued -> generating -> ready`.
    * Re-verifies active `report_generation` consent before generating (ACCESS_CONTROL.md §8.1, T-044).
    */
@@ -797,6 +831,7 @@ export class NotificationsReportsService {
       data: { status: ReportStatus.generating },
     });
 
+    const requestedFormat = this.extractReportFormat(existing);
     const categories = new Set(existing.includedCategories);
 
     const [healthInputs, riskAssessments, followUps] = await Promise.all([
@@ -836,20 +871,62 @@ export class NotificationsReportsService {
         : Promise.resolve([]),
     ]);
 
+    let environmentalObservations: PrintableReportArtifactPayload['sections']['regional_environmental_observations'] =
+      [];
+    if (categories.has('environmental_context')) {
+      const envConsent = await this.consentService.verifyActiveConsent(
+        existing.userAccountId,
+        'environmental_context',
+        'v1',
+      );
+      if (envConsent) {
+        const profile = await this.prisma.userProfile.findUnique({
+          where: { userAccountId: existing.userAccountId },
+          select: { administrativeAreaCode: true },
+        });
+        if (profile?.administrativeAreaCode) {
+          const areaVariants = getRwandaAreaQueryVariants(profile.administrativeAreaCode);
+          const obsRows = await this.prisma.environmentalObservation.findMany({
+            where: {
+              locationAreaId: { in: areaVariants },
+              observedAt: { gte: existing.periodStart, lte: existing.periodEnd },
+            },
+            include: { dataSource: true },
+            orderBy: [{ observedAt: 'desc' }],
+            take: 100,
+          });
+          environmentalObservations = obsRows.map((obs) => ({
+            observation_type: obs.observationType,
+            location_area_id: obs.locationAreaId,
+            value: obs.value,
+            unit: obs.unit,
+            quality_status: obs.qualityStatus,
+            observed_at: obs.observedAt.toISOString(),
+            source_name: obs.dataSource.name,
+            provenance: 'imported_regional_environmental',
+          }));
+        }
+      }
+    }
+
     const sourceSummary = {
+      requested_format: requestedFormat,
       self_reported_inputs_count: healthInputs.length,
+      regional_environmental_observations_count: environmentalObservations.length,
       rule_generated_assessments_count: riskAssessments.length,
       provider_recorded_follow_ups_count: followUps.length,
       clinically_confirmed_records_count: 0,
       provenance_categories_present: [
         ...(healthInputs.length > 0 ? ['self_reported'] : []),
+        ...(environmentalObservations.length > 0 ? ['imported_regional_environmental'] : []),
         ...(riskAssessments.length > 0 ? ['generated_rule_indicator'] : []),
         ...(followUps.length > 0 ? ['provider_recorded'] : []),
       ],
     };
 
-    const printableArtifact = {
+    const printableArtifact: PrintableReportArtifactPayload = {
       report_id: existing.id,
+      format: requestedFormat,
       template_version: existing.templateVersion,
       generated_at: new Date().toISOString(),
       period: {
@@ -868,6 +945,7 @@ export class NotificationsReportsService {
           status: h.status,
           provenance: 'self_reported',
         })),
+        regional_environmental_observations: environmentalObservations,
         rule_generated_preventive_indicators: riskAssessments.map((r) => ({
           use_case: r.riskUseCase.code,
           rule_model_version: r.ruleModelVersion.version,
@@ -892,21 +970,35 @@ export class NotificationsReportsService {
       },
     };
 
-    const opaqueKey = this.objectStorage.buildOpaqueReportKey('json');
+    const opaqueKey = this.objectStorage.buildOpaqueReportKey(requestedFormat);
 
     try {
+      let bodyPayload: Buffer | string;
+      let contentType: string;
+      if (requestedFormat === 'pdf') {
+        bodyPayload = await renderPreventiveReportPdf(printableArtifact);
+        contentType = 'application/pdf';
+      } else if (requestedFormat === 'html') {
+        bodyPayload = renderPreventiveReportHtml(printableArtifact);
+        contentType = 'text/html; charset=utf-8';
+      } else {
+        bodyPayload = JSON.stringify(printableArtifact, null, 2);
+        contentType = 'application/json';
+      }
+
       const storedObject = await this.objectStorage.putPrivateObject({
         key: opaqueKey,
-        body: JSON.stringify(printableArtifact, null, 2),
-        contentType: 'application/json',
+        body: bodyPayload,
+        contentType,
         metadata: {
           'template-version': existing.templateVersion,
+          format: requestedFormat,
         },
       });
 
       const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
-      return await this.prisma.$transaction(async (tx) => {
+      const readyReport = await this.prisma.$transaction(async (tx) => {
         const ready = await tx.report.update({
           where: { id: existing.id },
           data: {
@@ -930,6 +1022,7 @@ export class NotificationsReportsService {
             purposeCode: 'report_generation',
             metadata: {
               template_version: ready.templateVersion,
+              format: requestedFormat,
               status: ready.status,
             },
           },
@@ -938,6 +1031,22 @@ export class NotificationsReportsService {
 
         return ready;
       });
+
+      try {
+        await this.dispatchPreventiveNotification({
+          userAccountId: existing.userAccountId,
+          category: 'report_ready',
+          titleKey: 'notification.report.ready_title',
+          bodyKey: 'notification.report.ready_body',
+          inAppTargetPath: '/reports',
+          sourceReference: readyReport.id,
+          idempotencyKeyPrefix: `report-ready:${readyReport.id}`,
+        });
+      } catch {
+        // Notification emission must never roll back a persisted report artifact
+      }
+
+      return readyReport;
     } catch {
       const failed = await this.prisma.report.update({
         where: { id: existing.id },
@@ -1029,23 +1138,7 @@ export class NotificationsReportsService {
       }
     }
 
-    let download: ReportView['download'] = null;
-    if (
-      report.status === ReportStatus.ready &&
-      report.objectStorageKey &&
-      (!report.expiresAt || report.expiresAt > now)
-    ) {
-      const signed = await this.objectStorage.createScopedDownloadUrl({
-        key: report.objectStorageKey,
-        expiresInSeconds: 300,
-        responseContentDisposition: `attachment; filename="albo-preventive-summary-${report.id}.json"`,
-      });
-      download = {
-        url: signed.downloadUrl,
-        expires_in_seconds: signed.expiresInSeconds,
-        expires_at: signed.expiresAt,
-      };
-    }
+    const download = await this.issueReportDownloadIfReady(report, now);
 
     await this.auditService.record({
       actorId: principal.userAccountId,
@@ -1307,6 +1400,49 @@ export class NotificationsReportsService {
     };
   }
 
+  private extractReportFormat(row: Report): ReportFormat {
+    if (row.objectStorageKey) {
+      if (row.objectStorageKey.endsWith('.pdf')) return 'pdf';
+      if (row.objectStorageKey.endsWith('.html')) return 'html';
+      if (row.objectStorageKey.endsWith('.json')) return 'json';
+    }
+    const sourceSummary =
+      row.sourceSummary &&
+      typeof row.sourceSummary === 'object' &&
+      !Array.isArray(row.sourceSummary)
+        ? (row.sourceSummary as Record<string, unknown>)
+        : {};
+    const requested = sourceSummary.requested_format;
+    if (requested === 'pdf' || requested === 'html' || requested === 'json') {
+      return requested;
+    }
+    return 'json';
+  }
+
+  private async issueReportDownloadIfReady(
+    report: Report,
+    now: Date,
+  ): Promise<ReportView['download']> {
+    if (
+      report.status !== ReportStatus.ready ||
+      !report.objectStorageKey ||
+      (report.expiresAt && report.expiresAt <= now)
+    ) {
+      return null;
+    }
+    const format = this.extractReportFormat(report);
+    const signed = await this.objectStorage.createScopedDownloadUrl({
+      key: report.objectStorageKey,
+      expiresInSeconds: 300,
+      responseContentDisposition: `attachment; filename="albo-preventive-summary-${report.id}.${format}"`,
+    });
+    return {
+      url: signed.downloadUrl,
+      expires_in_seconds: signed.expiresInSeconds,
+      expires_at: signed.expiresAt,
+    };
+  }
+
   private toReportView(row: Report, download: ReportView['download']): ReportView {
     const sourceSummary =
       row.sourceSummary &&
@@ -1318,6 +1454,7 @@ export class NotificationsReportsService {
       id: row.id,
       user_account_id: row.userAccountId,
       status: row.status,
+      format: this.extractReportFormat(row),
       period_start: row.periodStart.toISOString(),
       period_end: row.periodEnd.toISOString(),
       included_categories: row.includedCategories,

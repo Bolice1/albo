@@ -24,15 +24,32 @@ Every significant change to requirements, APIs, database schemas, security/priva
 
 ### 2026-11-27 — Auth screens, onboarding, notification settings, and brand mark
 
-- Added sign-in, sign-up and password-reset screens behind a mock `AuthAdapter` with non-revealing errors (FR-001, `ADR-018`).
+- Added sign-in, sign-up and password-reset screens behind a mock `AuthAdapter` with non-revealing errors (FR-001, `ADR-020`).
 - Added `/onboarding`: purpose, data-use and AI explanation, consent choices with nothing preselected, and profile name (FR-002–FR-005).
 - Added `/settings/notifications`: channels, categories and quiet hours, with consent gating for external channels (FR-015).
 - Wired the Settings profile form to `PATCH /me/profile` (mock).
-- Adopted the Albo mark and Pillio-inspired visual direction (`ADR-018`).
+- Adopted the Albo mark and Pillio-inspired visual direction (`ADR-020`).
 
-## [Unreleased — Backend & AI Services Onboarding Complete (`backend/` + `ai-services/`)]
+---
 
-**Implementation status:** All backend (`backend/`) and AI-service (`ai-services/`) domains, PostgreSQL/PostGIS migrations, BullMQ background workers, 7 pre-release AI safety evaluation suites, authorization/IDOR/consent/redaction integration suites, multi-stage non-root Docker packaging, and GitHub Actions CI are **implemented and passing** (`frontend/` deferred per `ADR-016`).
+## [Unreleased — Production-Grade Backend & AI Hardening Complete (`backend/` + `ai-services/`)]
+
+**Implementation status:** All backend (`backend/`) and AI-service (`ai-services/`) domains, real HTTP/SMTP/webhook/S3 protocol adapters (zero runtime mock data), Stage-2 grounded LLM adapter, printable PDF/HTML/JSON reports, S3 subject-access exports & retention worker, OpenAPI 3.0 contracts, 7 pre-release AI safety evaluation suites, multi-stage non-root Docker packaging, and GitHub Actions CI are **implemented and passing** (`frontend/` deferred per `ADR-016`).
+
+### 2026-12-01 — Production-Grade Hardening, Zero-Mock Protocol Adapters, PDF/HTML Reports & AI Resilience (`ADR-018`)
+
+#### Added & Hardened
+- **Zero-mock protocol integration adapters (`backend/src/integrations/`, `ADR-018`):**
+  - Replaced runtime `Sandbox*` classes with `HttpEnvironmentalProviderAdapter` (Open-Meteo `/v1/forecast` & `/v1/air-quality` + canonical `RW-01-GASABO`..`RW-05-HUYE` taxonomy), `HttpDirectionsAdapter` (OSRM `/route/v1/*`), and `RealExternalNotificationAdapter` (SMTP via `nodemailer`/Mailpit + HTTP webhooks) that never claim `delivered: true` without upstream confirmation and degrade safely when unconfigured (`NFR-005`).
+- **Printable PDF/HTML/JSON reports, S3 subject-access exports & 5-queue BullMQ workers (`backend/src/modules/`, `backend/src/jobs/`):**
+  - Added printable `%PDF-1.7` (`pdf-lib`) and HTML report rendering alongside JSON (`FR-037`), consented `environmental_context` report inclusion, `S3_PUBLIC_ENDPOINT` presigning, automatic BullMQ enqueueing via `QueueProducerService`, S3-backed `DataExportRequest` (`exports/<uuid>.json`) with 7-day expiry, 30-day grace-period deletion `/cancel`, and a 5th `retention-cleanup` BullMQ worker.
+  - Mounted documented route aliases (`/api/v1/provider/patients*`, `/api/v1/environment/observations`, non-production `/api/docs`), PostGIS `(distance_meters, id)` keyset cursor pagination, pre-auth IP rate limiting (`PreAuthIpRateLimitGuard`), RS256/ES256/EdDSA algorithm pinning on JWKS verification, `notifications_delivery` consent enforcement on preference updates, per-use-case `InputSnapshot` field minimization (`AI-002`), historical `level` preservation on `superseded` assessments, and idempotent reference-catalog migration/seed (`bun run seed:reference`).
+- **AI Services Stage-2 grounded LLM adapter & offline Core API crisis fallback (`ai-services/`, `backend/src/common/safety/`):**
+  - Added configurable `OpenAICompatibleAssistantAdapter` (`ASSISTANT_PROVIDER=openai_compatible`) wrapped by deterministic pre/post safety guards and automatic Stage-1 fallback, multi-turn prompt-injection continuation blocking (`INJECTION_MULTI_TURN_CONTINUATION`), expanded Category B emergency detection, `allow_inf_nan=False` / `math.isfinite` input validation, `strict_field_scope=True` on risk calculation, `/internal/v1/ready` + privacy-preserving telemetry counters, and Core API `screenOfflineCrisisFallback` during AI outages (`HAZ-02`).
+- **Container, secret-scan & CI hardening (`.github/workflows/ci.yml`, `backend/Dockerfile`, `.gitleaks.toml`):**
+  - Pinned `oven/bun:1.2.15-slim` (`migrator` + pruned `runtime` targets), SHA-256-pinned MinIO, `axllent/mailpit:v1.21.8` SMTP container, `uv run pip-audit`, `bun audit` critical-advisory gate, and narrowed `.gitleaks.toml` path exemptions strictly to `.env.example` files.
+
+---
 
 ### 2026-11-26 — Complete Backend (`backend/`) and AI Services (`ai-services/`) Phased Implementation
 

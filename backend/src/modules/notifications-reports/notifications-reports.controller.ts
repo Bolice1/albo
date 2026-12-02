@@ -22,6 +22,7 @@ export class NotificationsReportsController {
   }
 
   @Patch('notification-preferences')
+  @RateLimit({ category: 'notification_preferences_write', limit: 30, windowSeconds: 60 })
   async updateNotificationPreferences(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Body() dto: UpdateNotificationPreferencesDto,
@@ -81,6 +82,7 @@ export class NotificationsReportsController {
 
   @Post('reports/:reportId/access')
   @Idempotent('report.share_grant')
+  @RateLimit({ category: 'report_share_grant', limit: 20, windowSeconds: 60 })
   async grantReportAccess(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Param('reportId') reportId: string,

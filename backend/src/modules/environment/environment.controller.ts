@@ -4,6 +4,7 @@ import { AuthenticatedPrincipal } from '@common/decorators/authenticated-princip
 import { CurrentUser } from '@common/decorators/current-user.decorator';
 import { RequireRoles } from '@common/decorators/require-roles.decorator';
 import { Idempotent } from '@common/http/idempotency.interceptor';
+import { RateLimit } from '@common/http/rate-limit.guard';
 import {
   GetEnvironmentContextQueryDto,
   TriggerEnvironmentIngestionDto,
@@ -14,7 +15,7 @@ import { EnvironmentService } from './environment.service';
 export class EnvironmentController {
   constructor(private readonly environmentService: EnvironmentService) {}
 
-  @Get('environment')
+  @Get(['environment/observations', 'environment'])
   async getEnvironmentContext(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Query() query: GetEnvironmentContextQueryDto,
@@ -25,10 +26,16 @@ export class EnvironmentController {
   @Post('admin/environment/ingest')
   @RequireRoles(RoleCode.platform_admin)
   @Idempotent('environment.ingest')
+  @RateLimit({ category: 'admin_write', limit: 30, windowSeconds: 60 })
   async triggerAdminIngestion(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Body() dto: TriggerEnvironmentIngestionDto,
   ) {
+    if (dto.async) {
+      return this.environmentService.enqueueAreaObservationsIngestion(dto.area_code, {
+        actorId: principal.userAccountId,
+      });
+    }
     return this.environmentService.ingestAreaObservations(dto.area_code, {
       actorId: principal.userAccountId,
     });

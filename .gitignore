@@ -31,6 +31,9 @@ yarn-error.log*
 pnpm-debug.log*
 bun.lockb.bak
 
+# Agent & scratch directories
+.agents/
+
 # OS & editor files
 .DS_Store
 Thumbs.db

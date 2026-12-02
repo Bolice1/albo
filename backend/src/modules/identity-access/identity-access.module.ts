@@ -1,7 +1,8 @@
 import { Global, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { RateLimitGuard } from '@common/http/rate-limit.guard';
+import { PreAuthIpRateLimitGuard, RateLimitGuard } from '@common/http/rate-limit.guard';
 import { OidcJwtVerifierService } from '@integrations/identity/oidc-jwt-verifier.service';
+import { StorageModule } from '@integrations/storage/storage.module';
 import { ConsentModule } from '@modules/consent/consent.module';
 import { AccessPolicyService } from './access-policy.service';
 import { AccountReconciliationService } from './account-reconciliation.service';
@@ -14,7 +15,7 @@ import { MeService } from './me.service';
 
 @Global()
 @Module({
-  imports: [ConsentModule],
+  imports: [ConsentModule, StorageModule],
   controllers: [MeController, AdminController],
   providers: [
     OidcJwtVerifierService,
@@ -22,6 +23,10 @@ import { MeService } from './me.service';
     AccessPolicyService,
     MeService,
     AdminService,
+    {
+      provide: APP_GUARD,
+      useClass: PreAuthIpRateLimitGuard,
+    },
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,

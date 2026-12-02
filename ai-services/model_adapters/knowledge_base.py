@@ -284,24 +284,28 @@ _BY_TOPIC_CODE: Final[dict[str, KnowledgeSnippet]] = {
 }
 
 
-def match_knowledge_snippet(
-    user_message: str,
-    topic_hint: str | None = None,
-) -> KnowledgeSnippet:
-    """Deterministically select the best-matching curated knowledge snippet."""
-    if topic_hint:
-        norm_hint = normalize_for_matching(topic_hint).replace(" ", "_")
-        if norm_hint in _BY_TOPIC_CODE:
-            return _BY_TOPIC_CODE[norm_hint]
-        for snippet in PREVENTIVE_KNOWLEDGE_BASE:
-            if norm_hint in snippet.topic_code or any(
-                norm_hint.replace("_", " ") in kw for kw in snippet.keywords
-            ):
-                return snippet
+def _resolve_hint_snippet(topic_hint: str | None) -> KnowledgeSnippet | None:
+    if not topic_hint:
+        return None
+    norm_hint = normalize_for_matching(topic_hint).replace(" ", "_")
+    if norm_hint in _BY_TOPIC_CODE:
+        return _BY_TOPIC_CODE[norm_hint]
+    for snippet in PREVENTIVE_KNOWLEDGE_BASE:
+        if norm_hint in snippet.topic_code or any(
+            norm_hint.replace("_", " ") in kw for kw in snippet.keywords
+        ):
+            return snippet
+    return None
 
+
+def score_knowledge_matches(
+    user_message: str,
+) -> tuple[KnowledgeSnippet | None, int, dict[str, int]]:
+    """Score curated preventive knowledge snippets against normalized user_message keywords."""
     normalized_msg = normalize_for_matching(user_message)
     best_snippet: KnowledgeSnippet | None = None
     best_score = 0
+    scores: dict[str, int] = {}
 
     for snippet in PREVENTIVE_KNOWLEDGE_BASE:
         score = 0
@@ -309,8 +313,34 @@ def match_knowledge_snippet(
             pattern = re.compile(rf"\b{re.escape(kw)}\b")
             if pattern.search(normalized_msg):
                 score += 2 if " " in kw else 1
+        scores[snippet.topic_code] = score
         if score > best_score:
             best_score = score
             best_snippet = snippet
 
-    return best_snippet if best_snippet is not None else GENERAL_PREVENTIVE_FALLBACK_SNIPPET
+    return best_snippet, best_score, scores
+
+
+def match_knowledge_snippet(
+    user_message: str,
+    topic_hint: str | None = None,
+) -> KnowledgeSnippet:
+    """Deterministically select the best-matching curated knowledge snippet.
+
+    Evaluates explicit `user_message` topic keywords first; uses `topic_hint` strictly as a
+    tie-breaker when multiple topics match or as a contextual fallback when `best_score == 0`.
+    """
+    best_snippet, best_score, scores = score_knowledge_matches(user_message)
+    hint_snippet = _resolve_hint_snippet(topic_hint)
+
+    if best_score > 0 and best_snippet is not None:
+        if hint_snippet is not None:
+            hint_score = scores.get(hint_snippet.topic_code, 0)
+            if hint_score > 0 and (hint_score + 1) >= best_score:
+                return hint_snippet
+        return best_snippet
+
+    if hint_snippet is not None:
+        return hint_snippet
+
+    return GENERAL_PREVENTIVE_FALLBACK_SNIPPET

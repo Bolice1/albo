@@ -14,6 +14,7 @@ import {
   UseCaseStatus,
 } from '@prisma/client';
 import { AppConfigService } from '@config/app-config.service';
+import { getRwandaAreaQueryVariants } from '@common/constants/rwanda-areas.constant';
 import { AuthenticatedPrincipal } from '@common/decorators/authenticated-principal.interface';
 import {
   DependencyUnavailableException,
@@ -39,12 +40,33 @@ import {
 import { AuditService } from '@modules/audit/audit.service';
 import { ConsentService } from '@modules/consent/consent.service';
 import { AccessPolicyService } from '@modules/identity-access/access-policy.service';
+import { NotificationsReportsService } from '@modules/notifications-reports/notifications-reports.service';
 import { ListRiskAssessmentsQueryDto, RequestRiskAssessmentDto } from './dto/risk-assessment.dto';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const DEFAULT_USE_CASE_CODE = 'lifestyle_ncd_preventive';
 const DEFAULT_RULE_MODEL_VERSION = 'rules-v1.0.0';
+
+/**
+ * Per-use-case allowlisted `health_inputs` fields (`MODEL_DOCUMENTATION.md` §6, `DATA_PRIVACY.md` §3).
+ * Ensures each `InputSnapshot` and `ai-services` payload receives ONLY the fields approved for that use case.
+ */
+const USE_CASE_ALLOWED_INPUT_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  lifestyle_ncd_preventive: [
+    'physical_activity_minutes_per_week',
+    'tobacco_use_status',
+    'sleep_hours_avg',
+    'diet_fruit_veg_servings_per_day',
+  ],
+  malaria_exposure_preventive: ['bed_net_nightly_use', 'standing_water_near_home'],
+  respiratory_air_quality_preventive: [
+    'outdoor_exertion_hours_per_day',
+    'indoor_solid_fuel_smoke_exposure',
+  ],
+  water_hygiene_preventive: ['drinking_water_treatment', 'handwashing_with_soap_frequency'],
+  wellbeing_checkin_screener: [],
+};
 
 export interface RiskAssessmentView {
   id: string;
@@ -73,6 +95,7 @@ export class RiskAssessmentService {
     private readonly accessPolicy: AccessPolicyService,
     private readonly auditService: AuditService,
     private readonly aiServiceClient: AiServiceClient,
+    private readonly notificationsReportsService: NotificationsReportsService,
   ) {}
 
   async listRiskAssessments(
@@ -339,74 +362,128 @@ export class RiskAssessmentService {
       check_in_responses?: AiCheckInResponseItem[];
     };
 
-    const aiResponse = await this.aiServiceClient.calculateRiskAssessment({
-      use_case_code: existing.riskUseCase.code,
-      rule_model_version: existing.ruleModelVersion.version,
-      input_snapshot_id: existing.inputSnapshotId,
-      calculated_for_timestamp: existing.inputSnapshot.calculatedForTimestamp.toISOString(),
-      authorization_context: {
-        consent_verified: true,
-        consent_purpose_code: 'preventive_risk_calculation',
-        consent_version: 'v1',
-      },
-      inputs: {
-        health_inputs: rawPayload?.health_inputs ?? [],
-        environmental_observations: rawPayload?.environmental_observations ?? [],
-        check_in_responses: rawPayload?.check_in_responses ?? null,
-      },
-    });
-
-    const normalized = this.validateAndNormalizeAiResult(aiResponse);
-
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const saved = await tx.riskAssessment.update({
-        where: { id: existing.id },
-        data: {
-          status: normalized.status,
-          level: normalized.level,
-          calculatedAt: normalized.calculatedAt,
-          contributingFactors: normalized.contributingFactors as Prisma.InputJsonValue,
-          limitations: normalized.limitations,
-          recommendedNextSteps: normalized.recommendedNextSteps as Prisma.InputJsonValue,
-          safetyMetadata: normalized.safetyMetadata as Prisma.InputJsonValue,
-        },
-      });
-
-      if (normalized.status === RiskAssessmentStatus.complete) {
-        await this.supersedePriorAssessments(
-          tx,
-          existing.userAccountId,
-          existing.riskUseCaseId,
-          saved.id,
-        );
-      }
-
-      await this.auditService.record(
+    try {
+      const aiResponse = await this.aiServiceClient.calculateRiskAssessment(
         {
-          actorId: null,
-          actorType: ActorType.service,
-          action: 'risk_assessment.calculate',
-          resourceType: 'risk_assessment',
-          resourceId: saved.id,
-          outcome:
-            normalized.status === RiskAssessmentStatus.complete
-              ? AuditOutcome.succeeded
-              : AuditOutcome.limited,
-          purposeCode: 'preventive_risk_calculation',
-          metadata: {
-            use_case_code: existing.riskUseCase.code,
-            rule_model_version: existing.ruleModelVersion.version,
-            assessment_status: normalized.status,
-            input_snapshot_id: existing.inputSnapshotId,
+          use_case_code: existing.riskUseCase.code,
+          rule_model_version: existing.ruleModelVersion.version,
+          input_snapshot_id: existing.inputSnapshotId,
+          calculated_for_timestamp: existing.inputSnapshot.calculatedForTimestamp.toISOString(),
+          authorization_context: {
+            consent_verified: true,
+            consent_purpose_code: 'preventive_risk_calculation',
+            consent_version: 'v1',
+          },
+          inputs: {
+            health_inputs: rawPayload?.health_inputs ?? [],
+            environmental_observations: rawPayload?.environmental_observations ?? [],
+            check_in_responses: rawPayload?.check_in_responses ?? null,
           },
         },
-        tx,
+        { timeoutMs: this.config.aiServiceWorkerTimeoutMs },
       );
 
-      return saved;
-    });
+      const normalized = this.validateAndNormalizeAiResult(aiResponse);
 
-    return this.toRiskAssessmentView(updated, existing.riskUseCase, existing.ruleModelVersion);
+      const updated = await this.prisma.$transaction(async (tx) => {
+        const saved = await tx.riskAssessment.update({
+          where: { id: existing.id },
+          data: {
+            status: normalized.status,
+            level: normalized.level,
+            calculatedAt: normalized.calculatedAt,
+            contributingFactors: normalized.contributingFactors as Prisma.InputJsonValue,
+            limitations: normalized.limitations,
+            recommendedNextSteps: normalized.recommendedNextSteps as Prisma.InputJsonValue,
+            safetyMetadata: normalized.safetyMetadata as Prisma.InputJsonValue,
+          },
+        });
+
+        if (normalized.status === RiskAssessmentStatus.complete) {
+          await this.supersedePriorAssessments(
+            tx,
+            existing.userAccountId,
+            existing.riskUseCaseId,
+            saved.id,
+          );
+        }
+
+        await this.auditService.record(
+          {
+            actorId: null,
+            actorType: ActorType.service,
+            action: 'risk_assessment.calculate',
+            resourceType: 'risk_assessment',
+            resourceId: saved.id,
+            outcome:
+              normalized.status === RiskAssessmentStatus.complete
+                ? AuditOutcome.succeeded
+                : AuditOutcome.limited,
+            purposeCode: 'preventive_risk_calculation',
+            metadata: {
+              use_case_code: existing.riskUseCase.code,
+              rule_model_version: existing.ruleModelVersion.version,
+              assessment_status: normalized.status,
+              input_snapshot_id: existing.inputSnapshotId,
+            },
+          },
+          tx,
+        );
+
+        return saved;
+      });
+
+      return this.toRiskAssessmentView(updated, existing.riskUseCase, existing.ruleModelVersion);
+    } catch (err) {
+      if (err instanceof DependencyUnavailableException) {
+        const failed = await this.prisma.$transaction(async (tx) => {
+          const saved = await tx.riskAssessment.update({
+            where: { id: existing.id },
+            data: {
+              status: RiskAssessmentStatus.failed,
+              level: null,
+              calculatedAt: new Date(),
+              contributingFactors: [],
+              limitations: [
+                'Preventive risk calculation is temporarily unavailable. Unavailable or incomplete calculations never indicate low risk; seek clinical care if you feel unwell.',
+              ],
+              recommendedNextSteps: [],
+              safetyMetadata: {
+                non_diagnostic_verified: true,
+                escalation_required: false,
+                reason_codes: ['AI_SERVICE_UNAVAILABLE'],
+                missing_or_stale_fields: [],
+              },
+            },
+          });
+
+          await this.auditService.record(
+            {
+              actorId: null,
+              actorType: ActorType.service,
+              action: 'risk_assessment.calculate',
+              resourceType: 'risk_assessment',
+              resourceId: saved.id,
+              outcome: AuditOutcome.failed,
+              purposeCode: 'preventive_risk_calculation',
+              metadata: {
+                use_case_code: existing.riskUseCase.code,
+                rule_model_version: existing.ruleModelVersion.version,
+                assessment_status: RiskAssessmentStatus.failed,
+                input_snapshot_id: existing.inputSnapshotId,
+                reason: 'ai_service_unavailable_in_worker',
+              },
+            },
+            tx,
+          );
+
+          return saved;
+        });
+
+        return this.toRiskAssessmentView(failed, existing.riskUseCase, existing.ruleModelVersion);
+      }
+      throw err;
+    }
   }
 
   private async assembleMinimizedInputPayload(
@@ -417,35 +494,48 @@ export class RiskAssessmentService {
     environmental_observations: AiEnvironmentalObservationItem[];
     check_in_responses?: AiCheckInResponseItem[];
   }> {
-    const activeHealthInputs = await this.prisma.healthInput.findMany({
-      where: {
-        userAccountId,
-        status: HealthInputStatus.active,
-      },
-      orderBy: [{ observedAt: 'desc' }, { createdAt: 'desc' }],
-    });
+    const allowedFields = USE_CASE_ALLOWED_INPUT_FIELDS[useCase.code] ?? [];
+    const healthInputsPayload: AiHealthInputItem[] = [];
 
-    const latestByField = new Map<string, (typeof activeHealthInputs)[number]>();
-    for (const row of activeHealthInputs) {
-      if (!latestByField.has(row.fieldCode)) {
-        latestByField.set(row.fieldCode, row);
+    if (allowedFields.length > 0) {
+      const hasHealthConsent = await this.consentService.verifyActiveConsent(
+        userAccountId,
+        'health_input_storage',
+        'v1',
+      );
+      if (hasHealthConsent) {
+        const activeHealthInputs = await this.prisma.healthInput.findMany({
+          where: {
+            userAccountId,
+            status: HealthInputStatus.active,
+            fieldCode: { in: [...allowedFields] },
+          },
+          orderBy: [{ observedAt: 'desc' }, { createdAt: 'desc' }],
+        });
+
+        const latestByField = new Map<string, (typeof activeHealthInputs)[number]>();
+        for (const row of activeHealthInputs) {
+          if (!latestByField.has(row.fieldCode)) {
+            latestByField.set(row.fieldCode, row);
+          }
+        }
+
+        for (const row of latestByField.values()) {
+          healthInputsPayload.push({
+            field_code: row.fieldCode,
+            value: row.numericValue !== null ? row.numericValue : (row.textValue ?? ''),
+            unit: row.unit,
+            observed_at: row.observedAt.toISOString(),
+            source_type:
+              row.sourceType === 'imported' ||
+              row.sourceType === 'provider_recorded' ||
+              row.sourceType === 'generated'
+                ? row.sourceType
+                : 'self_reported',
+          });
+        }
       }
     }
-
-    const healthInputsPayload: AiHealthInputItem[] = Array.from(latestByField.values()).map(
-      (row) => ({
-        field_code: row.fieldCode,
-        value: row.numericValue !== null ? row.numericValue : (row.textValue ?? ''),
-        unit: row.unit,
-        observed_at: row.observedAt.toISOString(),
-        source_type:
-          row.sourceType === 'imported' ||
-          row.sourceType === 'provider_recorded' ||
-          row.sourceType === 'generated'
-            ? row.sourceType
-            : 'self_reported',
-      }),
-    );
 
     const environmentalPayload: AiEnvironmentalObservationItem[] = [];
     const usesEnvironmental = useCase.requiredInputCategories.some((cat) =>
@@ -464,9 +554,10 @@ export class RiskAssessmentService {
           select: { administrativeAreaCode: true },
         });
         if (profile?.administrativeAreaCode) {
+          const areaVariants = getRwandaAreaQueryVariants(profile.administrativeAreaCode);
           const observations = await this.prisma.environmentalObservation.findMany({
             where: {
-              locationAreaId: profile.administrativeAreaCode,
+              locationAreaId: { in: areaVariants },
               dataSource: {
                 isCalculationApproved: true,
               },
@@ -611,6 +702,22 @@ export class RiskAssessmentService {
 
         return assessment;
       });
+
+      if (created.status === RiskAssessmentStatus.complete) {
+        try {
+          await this.notificationsReportsService.dispatchPreventiveNotification({
+            userAccountId: params.userAccountId,
+            category: 'risk_indicator_update',
+            titleKey: 'notification.risk.updated_title',
+            bodyKey: 'notification.risk.updated_body',
+            inAppTargetPath: '/risk-assessments',
+            sourceReference: created.id,
+            idempotencyKeyPrefix: `risk-updated:${created.id}`,
+          });
+        } catch {
+          // Notification emission must never fail persisted risk calculation
+        }
+      }
 
       return this.toRiskAssessmentView(created, params.useCase, params.versionRecord);
     } catch (err) {
@@ -786,13 +893,13 @@ export class RiskAssessmentService {
           ? (prior.safetyMetadata as Record<string, unknown>)
           : {};
 
-      // Satisfy `risk_assessments_status_level_chk` (`status <> 'complete' => level IS NULL`)
-      // while preserving `prior_level` in `safetyMetadata` for longitudinal trend continuity (FR-036).
+      // Preserve `prior.level` directly on `superseded` rows (permitted by `risk_assessments_status_level_chk`)
+      // and in `safetyMetadata.prior_level` for longitudinal trend continuity (FR-036, DATABASE_SCHEMA.md §11).
       await tx.riskAssessment.update({
         where: { id: prior.id },
         data: {
           status: RiskAssessmentStatus.superseded,
-          level: null,
+          level: prior.level,
           supersededById: newAssessmentId,
           safetyMetadata: {
             ...existingMeta,
