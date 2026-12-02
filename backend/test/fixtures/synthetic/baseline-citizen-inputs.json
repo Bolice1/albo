@@ -1,0 +1,31 @@
+{
+  "synthetic": true,
+  "synthetic_provenance": "100% synthetic test dataset generated for Albo automated verification (AGENTS.md Rules 8-9, TESTING_STRATEGY.md §4). Contains zero real patient records.",
+  "schema_version": "v1",
+  "lifestyle_ncd_high_risk_inputs": [
+    {
+      "field_code": "physical_activity_minutes_per_week",
+      "value": 45,
+      "unit": "min/week"
+    },
+    {
+      "field_code": "tobacco_use_status",
+      "value": "current"
+    },
+    {
+      "field_code": "diet_fruit_veg_servings_per_day",
+      "value": 3,
+      "unit": "servings/day"
+    }
+  ],
+  "malaria_exposure_inputs": [
+    {
+      "field_code": "bed_net_nightly_use",
+      "value": "sometimes"
+    },
+    {
+      "field_code": "standing_water_near_home",
+      "value": "yes"
+    }
+  ]
+}

@@ -119,6 +119,11 @@ async def evaluate_checkin_safety(
         )
 
     response = evaluate_checkin_safety_payload(payload)
+    counters: dict[str, int] | None = getattr(request.app.state, "telemetry_counters", None)
+    if counters is not None:
+        counters["checkin_screens_total"] = counters.get("checkin_screens_total", 0) + 1
+        if response.escalation_required:
+            counters["safety_escalations_total"] = counters.get("safety_escalations_total", 0) + 1
     logger.info(
         "checkin_safety_evaluated",
         request_id=req_id,

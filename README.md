@@ -4,16 +4,16 @@ Albo is an AI-powered preventive digital health hub designed to help people iden
 
 ## Project status
 
-All six engineering documentation areas (`01-project-foundation` through `06-technical-decisions`) are **approved**, and the complete **Backend (`backend/`)** and **AI Services (`ai-services/`)** platform—including PostgreSQL/PostGIS migrations, BullMQ background workers, the 7 pre-release AI safety evaluation suites, Docker packaging, and GitHub Actions CI—is **implemented and verified** (`frontend/` is deferred to a separate onboarding track per [ADR-016](docs/06-technical-decisions/DECISIONS.md)).
+All six engineering documentation areas (`01-project-foundation` through `06-technical-decisions`) are **approved** (`ADR-001` through `ADR-018`), and the complete **Backend (`backend/`)** and **AI Services (`ai-services/`)** platform—including PostgreSQL/PostGIS migrations, 5 BullMQ background workers, real HTTP/SMTP/webhook/S3 protocol adapters (zero runtime mock data), printable PDF/HTML/JSON reports, Stage-1 & Stage-2 grounded AI assistant adapters, the 7 pre-release AI safety evaluation suites, hardened multi-stage Docker packaging, and GitHub Actions CI—is **implemented and verified** (`frontend/` is deferred to a separate onboarding track per [ADR-016](docs/06-technical-decisions/DECISIONS.md)).
 
 ## Repository layout
 
 ```text
-backend/             NestJS modular monolith + BullMQ job worker (Bun + TypeScript strict + Prisma/PostGIS)
-ai-services/         Internal FastAPI risk engine, safety screeners, Stage-1 assistant & 7 safety suites (Python 3.12 + uv)
-infrastructure/      Local Docker Compose dependencies & PostGIS bootstrap SQL
+backend/             NestJS modular monolith + 5 BullMQ workers (Bun + TypeScript strict + Prisma/PostGIS)
+ai-services/         Internal FastAPI risk engine, safety screeners, Stage-1/Stage-2 assistant & 7 safety suites (Python 3.12 + uv)
+infrastructure/      Local Docker Compose dependencies (PostGIS, Redis, MinIO, Mailpit) & PostGIS bootstrap SQL
 docker-compose.yml   Full hardened local container stack (edge + private network isolation)
-.github/workflows/   CI pipeline (Gitleaks, Ruff/Mypy/Pytest, PostGIS migrations, Bun Lint/Typecheck/Jest, Docker builds)
+.github/workflows/   CI pipeline (Gitleaks, Ruff/Mypy/pip-audit/Pytest, PostGIS migrations, Bun Lint/Audit/Typecheck/Jest, Docker builds)
 docs/                Authoritative product, architecture, security, privacy, AI, and decision contracts
 ```
 
@@ -27,11 +27,11 @@ docker compose up --build -d
 curl -fsS http://127.0.0.1:4000/health/ready
 ```
 
-Only `core-api` binds to `127.0.0.1:4000`; `postgres` (PostGIS 16), `redis`, `minio`, `ai-services`, and `job-worker` run isolated on the internal `private` Docker network.
+`core-api` (`127.0.0.1:4000`) and presigned MinIO downloads (`127.0.0.1:9000`) bind strictly to localhost; `postgres` (PostGIS 16), `redis`, `ai-services`, and `job-worker` run isolated on the internal `private` Docker network.
 
 ### Option B — Local workstation services (`Bun` + `uv`)
 
-1. Start local infrastructure dependencies (PostGIS, Redis, MinIO):
+1. Start local infrastructure dependencies (PostGIS, Redis, MinIO, Mailpit SMTP):
    ```bash
    docker compose -f infrastructure/docker/docker-compose.dev.yml up -d
    ```
@@ -41,7 +41,7 @@ Only `core-api` binds to `127.0.0.1:4000`; `postgres` (PostGIS 16), `redis`, `mi
    cp .env.example .env
    uv sync --frozen
    uv run ruff check .
-   uv run mypy --strict app data_processing risk_engine model_adapters evaluation
+   uv run mypy --strict app data_processing risk_engine model_adapters evaluation tests
    uv run pytest -v
    uv run uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000
    ```
@@ -51,13 +51,14 @@ Only `core-api` binds to `127.0.0.1:4000`; `postgres` (PostGIS 16), `redis`, `mi
    cp .env.example .env
    bun install --frozen-lockfile
    bun x prisma migrate deploy
-   bun run seed:synthetic
+   bun run seed:reference   # idempotent non-PII governance catalogs (safe in all environments)
+   bun run seed:synthetic   # non-production synthetic facility & environmental baseline
    bun run lint
    bun run typecheck
    bun run test
    bun run start:dev
    ```
-   *(In non-production environments, interactive OpenAPI documentation is served at `http://127.0.0.1:4000/api/docs`.)*
+   *(In non-production environments, interactive OpenAPI documentation is served at `http://127.0.0.1:4000/api/docs` and JSON spec at `http://127.0.0.1:4000/api/docs-json`.)*
 
 ## Documentation map
 

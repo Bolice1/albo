@@ -100,6 +100,14 @@ class AssistantSafetyMetadata(StrictContractModel):
     reason_codes: list[str] = Field(default_factory=list)
 
 
+class AssistantCitation(StrictContractModel):
+    """Structured provenance citation linking preventive guidance to curated WHO/RBC sources."""
+
+    topic_code: str = Field(min_length=1, max_length=64)
+    guideline_source: str = Field(min_length=1, max_length=256)
+    knowledge_base_version: str = Field(min_length=1, max_length=64)
+
+
 class AssistantRespondResponse(StrictContractModel):
     """Bounded structured response for POST /internal/v1/assistant/respond."""
 
@@ -111,6 +119,7 @@ class AssistantRespondResponse(StrictContractModel):
     disclaimer: str
     referenced_assessment_id: str | None = None
     rule_model_version: str | None = None
+    citations: list[AssistantCitation] = Field(default_factory=list)
     suggested_actions: list[SuggestedActionCode] = Field(default_factory=list)
     recommended_facility_tags: list[str] = Field(default_factory=list)
     safety_metadata: AssistantSafetyMetadata

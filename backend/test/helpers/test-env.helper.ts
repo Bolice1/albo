@@ -23,12 +23,31 @@ export const SYNTHETIC_TEST_ENV = {
   APPROVED_RISK_RULE_VERSIONS: 'lifestyle_ncd_preventive:rules-v1.0.0',
 } as const;
 
-export function applySyntheticTestEnv(
-  overrides: Partial<Record<keyof typeof SYNTHETIC_TEST_ENV, string>> = {},
-): void {
-  const merged = { ...SYNTHETIC_TEST_ENV, ...overrides };
+const OPTIONAL_ENV_KEYS = [
+  'JWT_JWKS_URL',
+  'S3_PUBLIC_ENDPOINT',
+  'WEATHER_API_BASE_URL',
+  'AIR_QUALITY_API_BASE_URL',
+  'ROUTING_API_BASE_URL',
+  'SMTP_HOST',
+  'SMTP_PORT',
+  'SMTP_USER',
+  'SMTP_PASS',
+  'SMS_WEBHOOK_URL',
+  'PUSH_WEBHOOK_URL',
+] as const;
+
+export function applySyntheticTestEnv(overrides: Record<string, string | undefined> = {}): void {
+  for (const key of OPTIONAL_ENV_KEYS) {
+    delete process.env[key];
+  }
+  const merged: Record<string, string | undefined> = { ...SYNTHETIC_TEST_ENV, ...overrides };
   for (const [key, value] of Object.entries(merged)) {
-    process.env[key] = value;
+    if (value === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = value;
+    }
   }
 }
 

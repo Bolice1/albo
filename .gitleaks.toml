@@ -4,15 +4,10 @@ title = "Albo Gitleaks Secret Scanning Configuration"
 useDefault = true
 
 [allowlist]
-description = "Allow synthetic placeholders in .env.example and synthetic test fixtures while catching real secrets"
+description = "Allow synthetic placeholders in .env.example files and explicit non-secret placeholder tokens while scanning all code, CI, Docker, and test files"
 paths = [
   '''(^|/)\.env\.example$''',
   '''(^|/).*\.env\.example$''',
-  '''(^|/)docker-compose\.yml$''',
-  '''(^|/)infrastructure/docker/''',
-  '''(^|/)\.github/workflows/ci\.yml$''',
-  '''(^|/)backend/test/''',
-  '''(^|/)ai-services/(tests|evaluation)/''',
 ]
 regexTarget = "match"
 regexes = [

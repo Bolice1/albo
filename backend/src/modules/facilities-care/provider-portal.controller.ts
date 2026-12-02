@@ -3,6 +3,7 @@ import { AuthenticatedPrincipal } from '@common/decorators/authenticated-princip
 import { CurrentUser } from '@common/decorators/current-user.decorator';
 import { Idempotent } from '@common/http/idempotency.interceptor';
 import { CursorPaginationQueryDto } from '@common/http/pagination.util';
+import { RateLimit } from '@common/http/rate-limit.guard';
 import { CreateProviderFollowUpDto } from './dto/facilities-care.dto';
 import { FacilitiesCareService } from './facilities-care.service';
 
@@ -10,7 +11,7 @@ import { FacilitiesCareService } from './facilities-care.service';
 export class ProviderPortalController {
   constructor(private readonly facilitiesCareService: FacilitiesCareService) {}
 
-  @Get('assigned-citizens')
+  @Get(['patients', 'assigned-citizens'])
   async listAssignedCitizens(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Query() query: CursorPaginationQueryDto,
@@ -18,7 +19,7 @@ export class ProviderPortalController {
     return this.facilitiesCareService.listAssignedCitizens(principal, query);
   }
 
-  @Get('citizens/:citizenId/overview')
+  @Get(['patients/:citizenId/overview', 'citizens/:citizenId/overview'])
   async getCitizenOverview(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Param('citizenId') citizenId: string,
@@ -26,7 +27,7 @@ export class ProviderPortalController {
     return this.facilitiesCareService.getCitizenOverviewForProvider(principal, citizenId);
   }
 
-  @Get('citizens/:citizenId/health-inputs')
+  @Get(['patients/:citizenId/health-inputs', 'citizens/:citizenId/health-inputs'])
   async listCitizenHealthInputs(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Param('citizenId') citizenId: string,
@@ -39,7 +40,7 @@ export class ProviderPortalController {
     );
   }
 
-  @Get('citizens/:citizenId/risk-assessments')
+  @Get(['patients/:citizenId/risk-assessments', 'citizens/:citizenId/risk-assessments'])
   async listCitizenRiskAssessments(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Param('citizenId') citizenId: string,
@@ -52,9 +53,10 @@ export class ProviderPortalController {
     );
   }
 
-  @Post('citizens/:citizenId/follow-ups')
+  @Post(['patients/:citizenId/follow-ups', 'citizens/:citizenId/follow-ups'])
   @HttpCode(HttpStatus.CREATED)
   @Idempotent('provider.followup')
+  @RateLimit({ category: 'provider_followup_write', limit: 30, windowSeconds: 60 })
   async createProviderFollowUp(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Param('citizenId') citizenId: string,
@@ -63,7 +65,7 @@ export class ProviderPortalController {
     return this.facilitiesCareService.createProviderFollowUp(principal, citizenId, dto);
   }
 
-  @Get('citizens/:citizenId/follow-ups')
+  @Get(['patients/:citizenId/follow-ups', 'citizens/:citizenId/follow-ups'])
   async listProviderFollowUps(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Param('citizenId') citizenId: string,

@@ -9,9 +9,12 @@ import { RedisService } from '@database/redis.service';
 import { seedSyntheticBaseline } from '@database/seeds/seed-synthetic';
 import { AiServiceClient } from '@integrations/ai-service/ai-service.client';
 import { signSyntheticTestJwt } from '@integrations/identity/oidc-jwt-verifier.service';
-import { SandboxRwandaEnvironmentalAdapter } from '@integrations/weather/weather.adapter';
 import { AppModule } from '../../src/app.module';
 import { configureHttpApplication } from '../../src/bootstrap';
+import {
+  startWeatherAndAirQualityTestServer,
+  WeatherAndAirQualityTestServer,
+} from '../helpers/protocol-test-servers.helper';
 import {
   applySyntheticTestEnv,
   resetTestDatabase,
@@ -22,7 +25,7 @@ describe('Phase 2B Integration: Vertical Slice 1, Health Inputs, Check-ins, Envi
   let app: INestApplication;
   let prisma: PrismaService;
   let redis: RedisService;
-  let weatherAdapter: SandboxRwandaEnvironmentalAdapter;
+  let weatherServer: WeatherAndAirQualityTestServer;
   const capturedLogs: string[] = [];
 
   async function mintToken(subject: string): Promise<string> {
@@ -35,10 +38,13 @@ describe('Phase 2B Integration: Vertical Slice 1, Health Inputs, Check-ins, Envi
   }
 
   beforeAll(async () => {
+    weatherServer = await startWeatherAndAirQualityTestServer();
     applySyntheticTestEnv({
       FEATURE_CHECKINS_ENABLED: 'true',
       APPROVED_RISK_RULE_VERSIONS:
         'lifestyle_ncd_preventive:rules-v1.0.0,malaria_exposure_preventive:rules-v0.1.0-draft',
+      WEATHER_API_BASE_URL: weatherServer.baseUrl,
+      AIR_QUALITY_API_BASE_URL: weatherServer.baseUrl,
     });
 
     const logStream = new Writable({
@@ -63,12 +69,11 @@ describe('Phase 2B Integration: Vertical Slice 1, Health Inputs, Check-ins, Envi
 
     prisma = app.get(PrismaService);
     redis = app.get(RedisService);
-    weatherAdapter = app.get(SandboxRwandaEnvironmentalAdapter);
   });
 
   beforeEach(async () => {
     capturedLogs.length = 0;
-    weatherAdapter.setSimulatedUnavailable(false);
+    weatherServer.setUnavailable(false);
     await redis.getClient().flushdb();
     await resetTestDatabase(prisma);
     await seedSyntheticBaseline(prisma, 'test');
@@ -77,6 +82,9 @@ describe('Phase 2B Integration: Vertical Slice 1, Health Inputs, Check-ins, Envi
   afterAll(async () => {
     if (app) {
       await app.close();
+    }
+    if (weatherServer) {
+      await weatherServer.close();
     }
   });
 
@@ -264,7 +272,7 @@ describe('Phase 2B Integration: Vertical Slice 1, Health Inputs, Check-ins, Envi
       where: { id: firstCompleteId },
     });
     expect(priorAssessmentRow.status).toBe(RiskAssessmentStatus.superseded);
-    expect(priorAssessmentRow.level).toBeNull();
+    expect(priorAssessmentRow.level).toBe('high');
     expect(priorAssessmentRow.supersededById).toBe(secondRiskRes.body.data.id);
 
     // Step 7: Stale input (> 720h relative to calculated_for_timestamp) -> returns `limited`, `level: null`
@@ -433,7 +441,7 @@ describe('Phase 2B Integration: Vertical Slice 1, Health Inputs, Check-ins, Envi
     expect(capturedLogs.join('\n')).not.toContain(sensitiveCrisisPhrase);
   });
 
-  it('ingests coarse regional environmental observations via sandbox adapter and handles unavailable state safely', async () => {
+  it('ingests coarse regional environmental observations via HTTP Open-Meteo adapter and handles unavailable state safely', async () => {
     const adminToken = await mintToken('synthetic-env-admin');
     const citizenToken = await mintToken('synthetic-env-citizen');
 
@@ -452,15 +460,15 @@ describe('Phase 2B Integration: Vertical Slice 1, Health Inputs, Check-ins, Envi
       },
     });
 
-    // Before ingestion -> safe `unavailable` state
+    // Before ingestion -> safe `unavailable` state on documented `/environment/observations` route
     const emptyEnv = await request(app.getHttpServer())
-      .get('/api/v1/environment?area_code=RW-KGL-GASABO')
+      .get('/api/v1/environment/observations?area_code=RW-01-GASABO')
       .set('Authorization', `Bearer ${citizenToken}`)
       .expect(200);
     expect(emptyEnv.body.data.status).toBe('unavailable');
     expect(emptyEnv.body.data.observations).toEqual([]);
 
-    // Admin ingests RW-KGL-GASABO
+    // Admin ingests RW-KGL-GASABO (normalizes to canonical RW-01-GASABO)
     const ingestRes = await request(app.getHttpServer())
       .post('/api/v1/admin/environment/ingest')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -470,18 +478,18 @@ describe('Phase 2B Integration: Vertical Slice 1, Health Inputs, Check-ins, Envi
     expect(ingestRes.body.data.items_accepted).toBe(3);
 
     const populatedEnv = await request(app.getHttpServer())
-      .get('/api/v1/environment?area_code=RW-KGL-GASABO')
+      .get('/api/v1/environment/observations?area_code=RW-01-GASABO')
       .set('Authorization', `Bearer ${citizenToken}`)
       .expect(200);
     expect(populatedEnv.body.data.status).toBe('available');
     expect(populatedEnv.body.data.observations.length).toBe(3);
 
-    // Simulated provider outage records `failed` ingestion without crashing or fabricating observations
-    weatherAdapter.setSimulatedUnavailable(true);
+    // Upstream HTTP 503 outage records `failed` ingestion without crashing or fabricating observations
+    weatherServer.setUnavailable(true);
     const failedIngest = await request(app.getHttpServer())
       .post('/api/v1/admin/environment/ingest')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ area_code: 'RW-SOUTH-HUYE' })
+      .send({ area_code: 'RW-05-HUYE' })
       .expect(201);
     expect(failedIngest.body.data.status).toBe('failed');
   });

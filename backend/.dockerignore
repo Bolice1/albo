@@ -7,5 +7,6 @@ coverage
 *.log
 .git
 .gitignore
+.agents
 test
 README.md

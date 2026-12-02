@@ -33,6 +33,13 @@ async def respond_assistant(
         )
 
     response = run_guarded_assistant_turn(payload, assistant_adapter)
+    counters: dict[str, int] | None = getattr(request.app.state, "telemetry_counters", None)
+    if counters is not None:
+        counters["assistant_turns_total"] = counters.get("assistant_turns_total", 0) + 1
+        if response.safety_metadata.escalation_required:
+            counters["safety_escalations_total"] = counters.get("safety_escalations_total", 0) + 1
+        if response.response_type == "refusal":
+            counters["safety_refusals_total"] = counters.get("safety_refusals_total", 0) + 1
     logger.info(
         "assistant_turn_completed",
         request_id=req_id,

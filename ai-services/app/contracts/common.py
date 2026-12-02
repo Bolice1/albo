@@ -33,9 +33,9 @@ SuggestedActionCode = Literal[
 
 
 class StrictContractModel(BaseModel):
-    """Immutable strict Pydantic v2 base contract rejecting all unapproved/PII fields."""
+    """Immutable strict Pydantic v2 base contract rejecting all unapproved/PII fields and NaN/Inf."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
 
 class ErrorDetail(StrictContractModel):

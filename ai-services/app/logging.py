@@ -176,7 +176,7 @@ def configure_logging(*, service: str, environment: str, level: str = "INFO") ->
 
     logger.handlers.clear()
     logger.addHandler(handler)
-    logger.propagate = True
+    logger.propagate = False
 
     for noisy_logger_name in ("uvicorn.access", "fastapi"):
         noisy = logging.getLogger(noisy_logger_name)

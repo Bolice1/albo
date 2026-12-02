@@ -49,6 +49,10 @@ const SENSITIVE_KEY_PATTERNS: readonly RegExp[] = [
   /^dob$/i,
   /^address$/i,
   /^symptom/i,
+  /^free_?text_?reflection$/i,
+  /^conversation_?window$/i,
+  /^from_?lat$/i,
+  /^from_?lng$/i,
 ];
 
 const BEARER_OR_JWT_VALUE_PATTERN =
@@ -138,7 +142,11 @@ export const PINO_REDACT_PATHS: string[] = [
   '*.input_payload',
   '*.user_message',
   '*.message_text',
+  '*.free_text_reflection',
+  '*.conversation_window',
   '*.prompt',
   '*.latitude',
   '*.longitude',
+  '*.from_lat',
+  '*.from_lng',
 ];

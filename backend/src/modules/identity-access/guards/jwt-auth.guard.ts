@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { RequestContextService } from '@common/context/request-context.service';
@@ -7,6 +7,9 @@ import { IS_PUBLIC_KEY } from '@common/decorators/public.decorator';
 import { UnauthenticatedException } from '@common/errors/app.exception';
 import { OidcJwtVerifierService } from '@integrations/identity/oidc-jwt-verifier.service';
 import { AccountReconciliationService } from '../account-reconciliation.service';
+
+export const ALLOW_PENDING_DELETION_KEY = 'allowPendingDeletion';
+export const AllowPendingDeletion = () => SetMetadata(ALLOW_PENDING_DELETION_KEY, true);
 
 interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
@@ -31,11 +34,19 @@ export class JwtAuthGuard implements CanActivate {
       return true;
     }
 
+    const allowPendingDeletion =
+      this.reflector.getAllAndOverride<boolean>(ALLOW_PENDING_DELETION_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ]) ?? false;
+
     const request = context.switchToHttp().getRequest<RequestWithPrincipal>();
     const rawToken = this.extractBearerToken(request.headers.authorization);
 
     const verifiedIdentity = await this.jwtVerifier.verifyAccessToken(rawToken);
-    const principal = await this.accountReconciliation.resolvePrincipal(verifiedIdentity);
+    const principal = await this.accountReconciliation.resolvePrincipal(verifiedIdentity, {
+      allowPendingDeletion,
+    });
 
     request.user = principal;
     this.requestContext.setActor(principal.userAccountId, principal.roles);

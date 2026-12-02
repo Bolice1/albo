@@ -14,6 +14,7 @@ import { RoleCode } from '@prisma/client';
 import { AuthenticatedPrincipal } from '@common/decorators/authenticated-principal.interface';
 import { CurrentUser } from '@common/decorators/current-user.decorator';
 import { RequireRoles } from '@common/decorators/require-roles.decorator';
+import { Idempotent } from '@common/http/idempotency.interceptor';
 import { CursorPaginationQueryDto, PaginatedResult } from '@common/http/pagination.util';
 import { RateLimit } from '@common/http/rate-limit.guard';
 import { AuditEventView } from '@modules/audit/audit.service';
@@ -109,6 +110,7 @@ export class AdminController {
 
   @Post('provider-assignments')
   @HttpCode(HttpStatus.CREATED)
+  @Idempotent('admin.provider_assignment')
   @RateLimit({ category: 'admin_write', limit: 60, windowSeconds: 60 })
   async createProviderAssignment(
     @CurrentUser() principal: AuthenticatedPrincipal,

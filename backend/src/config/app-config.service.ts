@@ -48,6 +48,10 @@ export class AppConfigService {
     return this.configService.get('AI_SERVICE_TIMEOUT_MS', { infer: true });
   }
 
+  get aiServiceWorkerTimeoutMs(): number {
+    return this.configService.get('AI_SERVICE_WORKER_TIMEOUT_MS', { infer: true });
+  }
+
   get jwtIssuer(): string {
     return this.configService.get('JWT_ISSUER', { infer: true });
   }
@@ -68,6 +72,10 @@ export class AppConfigService {
     return this.configService.get('S3_ENDPOINT', { infer: true });
   }
 
+  get s3PublicEndpoint(): string | undefined {
+    return this.configService.get('S3_PUBLIC_ENDPOINT', { infer: true });
+  }
+
   get s3Region(): string {
     return this.configService.get('S3_REGION', { infer: true });
   }
@@ -82,6 +90,62 @@ export class AppConfigService {
 
   get s3SecretKey(): string | undefined {
     return this.configService.get('S3_SECRET_KEY', { infer: true });
+  }
+
+  get weatherApiBaseUrl(): string | undefined {
+    return this.configService.get('WEATHER_API_BASE_URL', { infer: true });
+  }
+
+  get airQualityApiBaseUrl(): string | undefined {
+    return this.configService.get('AIR_QUALITY_API_BASE_URL', { infer: true });
+  }
+
+  get environmentalSourceCodeMeteo(): string {
+    return this.configService.get('ENVIRONMENTAL_SOURCE_CODE_METEO', { infer: true });
+  }
+
+  get environmentalSourceCodeAir(): string {
+    return this.configService.get('ENVIRONMENTAL_SOURCE_CODE_AIR', { infer: true });
+  }
+
+  get routingApiBaseUrl(): string | undefined {
+    return this.configService.get('ROUTING_API_BASE_URL', { infer: true });
+  }
+
+  get externalHttpTimeoutMs(): number {
+    return this.configService.get('EXTERNAL_HTTP_TIMEOUT_MS', { infer: true });
+  }
+
+  get smtpHost(): string | undefined {
+    return this.configService.get('SMTP_HOST', { infer: true });
+  }
+
+  get smtpPort(): number {
+    return this.configService.get('SMTP_PORT', { infer: true });
+  }
+
+  get smtpSecure(): boolean {
+    return this.configService.get('SMTP_SECURE', { infer: true });
+  }
+
+  get smtpUser(): string | undefined {
+    return this.configService.get('SMTP_USER', { infer: true });
+  }
+
+  get smtpPass(): string | undefined {
+    return this.configService.get('SMTP_PASS', { infer: true });
+  }
+
+  get smtpFrom(): string {
+    return this.configService.get('SMTP_FROM', { infer: true });
+  }
+
+  get smsWebhookUrl(): string | undefined {
+    return this.configService.get('SMS_WEBHOOK_URL', { infer: true });
+  }
+
+  get pushWebhookUrl(): string | undefined {
+    return this.configService.get('PUSH_WEBHOOK_URL', { infer: true });
   }
 
   get corsAllowedOrigins(): string[] {

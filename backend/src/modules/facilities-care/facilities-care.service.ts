@@ -25,6 +25,7 @@ import {
   RiskUseCase,
 } from '@prisma/client';
 import { AppConfigService } from '@config/app-config.service';
+import { getRwandaAreaQueryVariants } from '@common/constants/rwanda-areas.constant';
 import { AuthenticatedPrincipal } from '@common/decorators/authenticated-principal.interface';
 import {
   FeatureDisabledException,
@@ -50,6 +51,7 @@ import {
 import { AuditService } from '@modules/audit/audit.service';
 import { ConsentService } from '@modules/consent/consent.service';
 import { AccessPolicyService } from '@modules/identity-access/access-policy.service';
+import { NotificationsReportsService } from '@modules/notifications-reports/notifications-reports.service';
 import {
   CreateConsultationDto,
   CreateProviderFollowUpDto,
@@ -242,6 +244,7 @@ export class FacilitiesCareService {
     private readonly consentService: ConsentService,
     private readonly accessPolicy: AccessPolicyService,
     private readonly auditService: AuditService,
+    private readonly notificationsReportsService: NotificationsReportsService,
     @Inject(DIRECTIONS_ADAPTER)
     private readonly directionsAdapter: DirectionsAdapter,
   ) {}
@@ -261,6 +264,8 @@ export class FacilitiesCareService {
       );
     }
 
+    const areaVariants = query.area_code ? getRwandaAreaQueryVariants(query.area_code) : null;
+
     if (hasLat && hasLng) {
       const latitude = query.latitude as number;
       const longitude = query.longitude as number;
@@ -277,21 +282,55 @@ export class FacilitiesCareService {
         'v1',
       );
 
-      const areaCode = query.area_code ?? null;
+      let cursorDistanceMeters: number | null = null;
+      let cursorId: string | null = null;
+      if (query.cursor) {
+        const decoded = decodeCursor(query.cursor);
+        const parsedDist = Number(decoded.sortValue);
+        if (Number.isFinite(parsedDist) && parsedDist >= 0 && UUID_REGEX.test(decoded.id)) {
+          cursorDistanceMeters = parsedDist;
+          cursorId = decoded.id;
+        }
+      }
+
       const facilityType = query.facility_type ?? null;
       const serviceCode = query.service_code ?? null;
       const takeLimit = limit + 1;
+      const areaFilterSql =
+        areaVariants && areaVariants.length > 0
+          ? Prisma.sql`AND f."administrative_area_code" IN (${Prisma.join(areaVariants)})`
+          : Prisma.empty;
+      const cursorFilterSql =
+        cursorDistanceMeters !== null && cursorId !== null
+          ? Prisma.sql`AND (
+              ROUND(ST_Distance(
+                f."location",
+                ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography
+              )::numeric, 3)::float8 > ${cursorDistanceMeters}
+              OR (
+                ROUND(ST_Distance(
+                  f."location",
+                  ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography
+                )::numeric, 3)::float8 = ${cursorDistanceMeters}
+                AND f."id" > ${cursorId}::uuid
+              )
+            )`
+          : Prisma.empty;
 
-      // Parameterized PostGIS ST_DWithin + ST_Distance query (zero string concatenation; caller GPS never persisted)
+      // Parameterized PostGIS ST_DWithin + keyset (distance_meters, id) pagination (zero string concatenation; caller GPS never persisted)
       const spatialMatches = await this.prisma.$queryRaw<
-        Array<{ id: string; distance_km: number }>
+        Array<{ id: string; distance_km: number; distance_meters: number }>
       >`
         SELECT
           f."id",
           ROUND((ST_Distance(
             f."location",
             ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography
-          ) / 1000.0)::numeric, 1)::float8 AS "distance_km"
+          ) / 1000.0)::numeric, 1)::float8 AS "distance_km",
+          ROUND(ST_Distance(
+            f."location",
+            ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography
+          )::numeric, 3)::float8 AS "distance_meters"
         FROM "facilities" f
         WHERE f."status" = 'active'::"FacilityStatus"
           AND f."location" IS NOT NULL
@@ -300,7 +339,7 @@ export class FacilitiesCareService {
             ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography,
             ${radiusMeters}
           )
-          AND (${areaCode}::text IS NULL OR f."administrative_area_code" = ${areaCode})
+          ${areaFilterSql}
           AND (${facilityType}::text IS NULL OR f."facility_type"::text = ${facilityType})
           AND (
             ${serviceCode}::text IS NULL OR EXISTS (
@@ -311,18 +350,22 @@ export class FacilitiesCareService {
                 AND fs."status" = 'active'
             )
           )
+          ${cursorFilterSql}
         ORDER BY
-          ST_Distance(
+          ROUND(ST_Distance(
             f."location",
             ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography
-          ) ASC,
+          )::numeric, 3)::float8 ASC,
           f."id" ASC
         LIMIT ${takeLimit}
       `;
 
       const matchedIds = spatialMatches.map((row) => row.id);
-      const distanceById = new Map<string, number>(
+      const distanceKmById = new Map<string, number>(
         spatialMatches.map((row) => [row.id, Math.round(Number(row.distance_km) * 10) / 10]),
+      );
+      const distanceMetersById = new Map<string, number>(
+        spatialMatches.map((row) => [row.id, Number(row.distance_meters)]),
       );
 
       const facilities =
@@ -347,13 +390,13 @@ export class FacilitiesCareService {
       for (const id of matchedIds) {
         const fac = facilityById.get(id);
         if (fac) {
-          orderedViews.push(this.toFacilityView(fac, distanceById.get(id) ?? null));
+          orderedViews.push(this.toFacilityView(fac, distanceKmById.get(id) ?? null));
         }
       }
 
       const paginated = paginateItems(orderedViews, limit, (item) => ({
         id: item.id,
-        sortValue: String(item.distance_km ?? 0),
+        sortValue: String(distanceMetersById.get(item.id) ?? 0),
       }));
 
       // Record redacted audit event (zero caller coordinates stored or logged — T-036)
@@ -366,7 +409,7 @@ export class FacilitiesCareService {
         purposeCode: 'facility_location_search',
         metadata: {
           radius_km: radiusKm,
-          area_code: areaCode,
+          area_code: query.area_code ?? null,
           facility_type: facilityType,
           service_code: serviceCode,
           results_count: paginated.items.length,
@@ -379,7 +422,9 @@ export class FacilitiesCareService {
     const cursorFilter = this.buildFacilityCursorFilter(query.cursor);
     const where: Prisma.FacilityWhereInput = {
       status: FacilityStatus.active,
-      ...(query.area_code ? { administrativeAreaCode: query.area_code } : {}),
+      ...(areaVariants && areaVariants.length > 0
+        ? { administrativeAreaCode: { in: areaVariants } }
+        : {}),
       ...(query.facility_type ? { facilityType: query.facility_type } : {}),
       ...(query.service_code
         ? {
@@ -497,11 +542,13 @@ export class FacilitiesCareService {
 
   /**
    * Deterministic facility lookup for AI Assistant grounding and crisis escalation (HAZ-04, FR-024).
-   * Returns verified PostgreSQL Facility cards with `source_name` and `last_verified_at`.
+   * Returns verified PostgreSQL Facility cards with `source_name` and `last_verified_at`,
+   * prioritizing facilities in the citizen's administrative area when available.
    */
   async findVerifiedFacilitiesByTags(
     recommendedTags: readonly string[],
     maxResults = 4,
+    preferredAreaCode?: string | null,
   ): Promise<FacilityView[]> {
     const cleanTags = Array.from(
       new Set(recommendedTags.map((t) => t.trim().toLowerCase()).filter((t) => t.length > 0)),
@@ -548,7 +595,7 @@ export class FacilitiesCareService {
         },
       },
       orderBy: [{ lastVerifiedAt: 'desc' }, { name: 'asc' }],
-      take: maxResults,
+      take: Math.max(maxResults * 3, 12),
     });
 
     if (rows.length === 0) {
@@ -562,11 +609,23 @@ export class FacilitiesCareService {
           },
         },
         orderBy: [{ lastVerifiedAt: 'desc' }, { name: 'asc' }],
-        take: maxResults,
+        take: Math.max(maxResults * 3, 12),
       });
     }
 
-    return rows.map((row) => this.toFacilityView(row, null));
+    if (preferredAreaCode) {
+      const preferredVariants = new Set(getRwandaAreaQueryVariants(preferredAreaCode));
+      rows = [...rows].sort((a, b) => {
+        const aInArea = preferredVariants.has(a.administrativeAreaCode) ? 0 : 1;
+        const bInArea = preferredVariants.has(b.administrativeAreaCode) ? 0 : 1;
+        if (aInArea !== bInArea) {
+          return aInArea - bInArea;
+        }
+        return b.lastVerifiedAt.getTime() - a.lastVerifiedAt.getTime();
+      });
+    }
+
+    return rows.slice(0, maxResults).map((row) => this.toFacilityView(row, null));
   }
 
   async searchPublicProviders(
@@ -663,7 +722,7 @@ export class FacilitiesCareService {
       const targetProviderId = dto.provider_user_id ?? principal.userAccountId;
       await this.assertActiveProviderTarget(targetProviderId, false);
 
-      return this.prisma.$transaction(async (tx) => {
+      const createdReferral = await this.prisma.$transaction(async (tx) => {
         const created = await tx.referral.create({
           data: {
             citizenUserId: targetCitizenId,
@@ -700,8 +759,24 @@ export class FacilitiesCareService {
           tx,
         );
 
-        return this.toReferralView(created);
+        return created;
       });
+
+      try {
+        await this.notificationsReportsService.dispatchPreventiveNotification({
+          userAccountId: targetCitizenId,
+          category: 'referral_status_update',
+          titleKey: 'notification.referral.created_title',
+          bodyKey: 'notification.referral.created_body',
+          inAppTargetPath: '/referrals',
+          sourceReference: createdReferral.id,
+          idempotencyKeyPrefix: `referral-created:${createdReferral.id}`,
+        });
+      } catch {
+        // Notification emission must never fail persisted referral workflow
+      }
+
+      return this.toReferralView(createdReferral);
     }
 
     // Citizen self-initiated path: block cross-user citizen_user_id spoofing with 404 NOT_FOUND
@@ -900,7 +975,7 @@ export class FacilitiesCareService {
       const scheduledAt = dto.scheduled_at ? new Date(dto.scheduled_at) : null;
       const requestedForAt = dto.requested_for_at ? new Date(dto.requested_for_at) : null;
 
-      return this.prisma.$transaction(async (tx) => {
+      const createdConsultation = await this.prisma.$transaction(async (tx) => {
         const created = await tx.consultation.create({
           data: {
             citizenUserId: targetCitizenId,
@@ -935,8 +1010,24 @@ export class FacilitiesCareService {
           tx,
         );
 
-        return this.toConsultationView(created);
+        return created;
       });
+
+      try {
+        await this.notificationsReportsService.dispatchPreventiveNotification({
+          userAccountId: targetCitizenId,
+          category: 'consultation_status_update',
+          titleKey: 'notification.consultation.scheduled_title',
+          bodyKey: 'notification.consultation.scheduled_body',
+          inAppTargetPath: '/consultations',
+          sourceReference: createdConsultation.id,
+          idempotencyKeyPrefix: `consultation-created:${createdConsultation.id}`,
+        });
+      } catch {
+        // Notification emission must never fail persisted consultation workflow
+      }
+
+      return this.toConsultationView(createdConsultation);
     }
 
     // Citizen-requested consultation path
@@ -1139,7 +1230,7 @@ export class FacilitiesCareService {
       );
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const updatedConsultation = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.consultation.update({
         where: { id: consultationId },
         data: {
@@ -1168,8 +1259,26 @@ export class FacilitiesCareService {
         tx,
       );
 
-      return this.toConsultationView(updated);
+      return updated;
     });
+
+    if (!isCitizenOwner) {
+      try {
+        await this.notificationsReportsService.dispatchPreventiveNotification({
+          userAccountId: updatedConsultation.citizenUserId,
+          category: 'consultation_status_update',
+          titleKey: 'notification.consultation.status_updated_title',
+          bodyKey: 'notification.consultation.status_updated_body',
+          inAppTargetPath: '/consultations',
+          sourceReference: updatedConsultation.id,
+          idempotencyKeyPrefix: `consultation-status:${updatedConsultation.id}:${updatedConsultation.status}`,
+        });
+      } catch {
+        // Notification emission must never fail persisted consultation status transition
+      }
+    }
+
+    return this.toConsultationView(updatedConsultation);
   }
 
   // ============================================================================

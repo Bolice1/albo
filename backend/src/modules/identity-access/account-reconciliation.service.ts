@@ -20,7 +20,10 @@ export class AccountReconciliationService {
     private readonly auditService: AuditService,
   ) {}
 
-  async resolvePrincipal(verified: VerifiedJwtIdentity): Promise<AuthenticatedPrincipal> {
+  async resolvePrincipal(
+    verified: VerifiedJwtIdentity,
+    options?: { allowPendingDeletion?: boolean },
+  ): Promise<AuthenticatedPrincipal> {
     const provider = verified.issuer;
     const externalSubjectId = verified.externalSubjectId;
 
@@ -34,9 +37,15 @@ export class AccountReconciliationService {
       throw new ForbiddenOperationException('User account is unavailable.');
     }
 
+    const permittedPendingDeletion =
+      Boolean(options?.allowPendingDeletion) &&
+      subject.status === IdentitySubjectStatus.active &&
+      account.accountStatus === AccountStatus.pending_deletion;
+
     if (
-      subject.status !== IdentitySubjectStatus.active ||
-      account.accountStatus !== AccountStatus.active
+      !permittedPendingDeletion &&
+      (subject.status !== IdentitySubjectStatus.active ||
+        account.accountStatus !== AccountStatus.active)
     ) {
       await this.auditService.record({
         actorId: account.id,
@@ -53,10 +62,13 @@ export class AccountReconciliationService {
       throw new ForbiddenOperationException('This account is suspended or pending deletion.');
     }
 
-    await this.prisma.identitySubject.update({
-      where: { id: subject.id },
-      data: { lastSeenAt: new Date() },
-    });
+    const now = new Date();
+    if (!subject.lastSeenAt || now.getTime() - subject.lastSeenAt.getTime() >= 60_000) {
+      await this.prisma.identitySubject.update({
+        where: { id: subject.id },
+        data: { lastSeenAt: now },
+      });
+    }
 
     const activeRoles = account.roles
       .filter((ur) => ur.revokedAt === null)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from datetime import datetime
 
@@ -29,11 +30,16 @@ def _validate_value_against_spec(
     spec: InputFieldSpec,
     field_path: str,
     unit_path: str | None = None,
+    require_unit_for_numeric: bool = True,
 ) -> list[ErrorDetail]:
     errors: list[ErrorDetail] = []
 
-    if unit is not None and spec.allowed_units is not None and unit not in spec.allowed_units:
-        errors.append(ErrorDetail(field=unit_path or field_path, reason="invalid_unit"))
+    if spec.allowed_units is not None:
+        if unit is None:
+            if require_unit_for_numeric and spec.enum_values is None:
+                errors.append(ErrorDetail(field=unit_path or field_path, reason="invalid_unit"))
+        elif unit not in spec.allowed_units:
+            errors.append(ErrorDetail(field=unit_path or field_path, reason="invalid_unit"))
 
     if spec.enum_values is not None:
         if not isinstance(value, str) or value not in spec.enum_values:
@@ -49,6 +55,9 @@ def _validate_value_against_spec(
         return errors
 
     numeric = float(value)
+    if not math.isfinite(numeric):
+        errors.append(ErrorDetail(field=field_path, reason="non_finite_numeric_value"))
+        return errors
     if spec.min_value is not None and numeric < spec.min_value:
         errors.append(ErrorDetail(field=field_path, reason="below_minimum_range"))
     if spec.max_value is not None and numeric > spec.max_value:
@@ -61,6 +70,8 @@ def _collect_range_errors(
     request: RiskCalculationRequest,
     spec_by_code: dict[tuple[str, str], InputFieldSpec],
     fallback_checkin_specs: dict[str, InputFieldSpec],
+    *,
+    strict_field_scope: bool = True,
 ) -> list[ErrorDetail]:
     range_errors: list[ErrorDetail] = []
 
@@ -68,42 +79,69 @@ def _collect_range_errors(
         spec = spec_by_code.get(("health_input", h_item.field_code)) or fallback_checkin_specs.get(
             h_item.field_code
         )
-        if spec is not None:
-            range_errors.extend(
-                _validate_value_against_spec(
-                    value=h_item.value,
-                    unit=h_item.unit,
-                    spec=spec,
-                    field_path=f"inputs.health_inputs.{idx}.value",
-                    unit_path=f"inputs.health_inputs.{idx}.unit",
+        if spec is None:
+            if strict_field_scope:
+                range_errors.append(
+                    ErrorDetail(
+                        field=f"inputs.health_inputs.{idx}.field_code",
+                        reason="unapproved_field_code",
+                    )
                 )
+            continue
+        range_errors.extend(
+            _validate_value_against_spec(
+                value=h_item.value,
+                unit=h_item.unit,
+                spec=spec,
+                field_path=f"inputs.health_inputs.{idx}.value",
+                unit_path=f"inputs.health_inputs.{idx}.unit",
+                require_unit_for_numeric=(spec.domain != "check_in_response"),
             )
+        )
 
     for idx, env_item in enumerate(request.inputs.environmental_observations):
         spec = spec_by_code.get(("environmental_observation", env_item.observation_type))
-        if spec is not None:
-            range_errors.extend(
-                _validate_value_against_spec(
-                    value=env_item.value,
-                    unit=env_item.unit,
-                    spec=spec,
-                    field_path=f"inputs.environmental_observations.{idx}.value",
-                    unit_path=f"inputs.environmental_observations.{idx}.unit",
+        if spec is None:
+            if strict_field_scope:
+                range_errors.append(
+                    ErrorDetail(
+                        field=f"inputs.environmental_observations.{idx}.observation_type",
+                        reason="unapproved_field_code",
+                    )
                 )
+            continue
+        range_errors.extend(
+            _validate_value_against_spec(
+                value=env_item.value,
+                unit=env_item.unit,
+                spec=spec,
+                field_path=f"inputs.environmental_observations.{idx}.value",
+                unit_path=f"inputs.environmental_observations.{idx}.unit",
+                require_unit_for_numeric=True,
             )
+        )
 
     if request.inputs.check_in_responses is not None:
         for idx, c_item in enumerate(request.inputs.check_in_responses):
             spec = spec_by_code.get(("check_in_response", c_item.question_code))
-            if spec is not None:
-                range_errors.extend(
-                    _validate_value_against_spec(
-                        value=c_item.value,
-                        unit=None,
-                        spec=spec,
-                        field_path=f"inputs.check_in_responses.{idx}.value",
+            if spec is None:
+                if strict_field_scope:
+                    range_errors.append(
+                        ErrorDetail(
+                            field=f"inputs.check_in_responses.{idx}.question_code",
+                            reason="unapproved_field_code",
+                        )
                     )
+                continue
+            range_errors.extend(
+                _validate_value_against_spec(
+                    value=c_item.value,
+                    unit=None,
+                    spec=spec,
+                    field_path=f"inputs.check_in_responses.{idx}.value",
+                    require_unit_for_numeric=False,
                 )
+            )
 
     if request.inputs.check_in_overlay is not None:
         for idx, c_item in enumerate(request.inputs.check_in_overlay):
@@ -115,6 +153,7 @@ def _collect_range_errors(
                         unit=None,
                         spec=spec,
                         field_path=f"inputs.check_in_overlay.{idx}.value",
+                        require_unit_for_numeric=False,
                     )
                 )
 
@@ -164,6 +203,8 @@ def _select_latest_checkin(
 def validate_snapshot_inputs(
     request: RiskCalculationRequest,
     field_specs: Sequence[InputFieldSpec],
+    *,
+    strict_field_scope: bool = True,
 ) -> ValidatedSnapshot:
     """Validate snapshot completeness, source provenance, physiological bounds, and freshness.
 
@@ -177,7 +218,12 @@ def validate_snapshot_inputs(
         s.field_code: s for s in field_specs if s.domain == "check_in_response"
     }
 
-    range_errors = _collect_range_errors(request, spec_by_code, fallback_checkin_specs)
+    range_errors = _collect_range_errors(
+        request,
+        spec_by_code,
+        fallback_checkin_specs,
+        strict_field_scope=strict_field_scope,
+    )
     if range_errors:
         raise InvalidInputRangeError(range_errors)
 

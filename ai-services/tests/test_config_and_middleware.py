@@ -62,11 +62,20 @@ def test_settings_parses_enabled_rule_versions_and_enforces_staging_prod_gates(
             ENABLED_RULE_VERSIONS=["malaria_exposure_preventive:rules-v0.1.0-draft"],
         )
 
-    with pytest.raises(ValidationError, match="CHECKIN_SAFETY_ENABLED"):
+    # Production/staging must boot cleanly when FEATURE_CHECKINS_ENABLED=false or CHECKIN_SAFETY_ENABLED=False (runtime 503 kill switch)
+    monkeypatch.setenv("FEATURE_CHECKINS_ENABLED", "false")
+    prod_settings = Settings(
+        ENVIRONMENT="production",
+        INTERNAL_SERVICE_TOKEN=_VALID_SYNTHETIC_TOKEN,
+        ENABLED_RULE_VERSIONS=["lifestyle_ncd_preventive:rules-v1.0.0"],
+    )
+    assert prod_settings.checkin_safety_enabled is True
+
+    with pytest.raises(ValidationError, match="openai_compatible"):
         Settings(
-            ENVIRONMENT="staging",
+            ENVIRONMENT="test",
             INTERNAL_SERVICE_TOKEN=_VALID_SYNTHETIC_TOKEN,
-            CHECKIN_SAFETY_ENABLED=False,
+            ASSISTANT_PROVIDER="openai_compatible",
         )
 
 

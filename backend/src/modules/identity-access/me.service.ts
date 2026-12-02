@@ -7,12 +7,21 @@ import {
   DataExportRequest,
   DeletionRequestStatus,
   ExportRequestStatus,
-  HealthInputStatus,
+  IdentitySubjectStatus,
   Prisma,
+  ReportStatus,
   RoleCode,
 } from '@prisma/client';
+import {
+  APPROVED_RWANDA_AREA_CODES,
+  normalizeRwandaAreaCode,
+} from '@common/constants/rwanda-areas.constant';
 import { AuthenticatedPrincipal } from '@common/decorators/authenticated-principal.interface';
-import { ResourceNotFoundException, ValidationDomainException } from '@common/errors/app.exception';
+import {
+  ConflictDomainException,
+  ResourceNotFoundException,
+  ValidationDomainException,
+} from '@common/errors/app.exception';
 import {
   CursorPaginationQueryDto,
   decodeCursor,
@@ -21,6 +30,7 @@ import {
   paginateItems,
 } from '@common/http/pagination.util';
 import { PrismaService } from '@database/prisma.service';
+import { ObjectStorageService } from '@integrations/storage/object-storage.service';
 import { AuditService } from '@modules/audit/audit.service';
 import { AccessPolicyService } from './access-policy.service';
 import { UpdateProfileDto } from './dto/me.dto';
@@ -61,6 +71,8 @@ export interface AccountDeletionRequestView {
   account_status: AccountStatus;
   requested_at: string;
   grace_period_ends_at: string;
+  cancelled_at?: string | null;
+  completed_at?: string | null;
 }
 
 export interface PortableDataSummary {
@@ -90,6 +102,15 @@ export interface PortableDataSummary {
     observed_at: string;
     source_type: string;
     status: string;
+    supersedes_input_id: string | null;
+  }>;
+  wellbeing_check_ins: Array<{
+    id: string;
+    questionnaire_version: string;
+    responses: unknown;
+    safety_status: string;
+    escalation_required: boolean;
+    completed_at: string;
   }>;
   risk_assessments: Array<{
     id: string;
@@ -100,6 +121,55 @@ export interface PortableDataSummary {
     calculated_at: string | null;
     limitations: string[];
   }>;
+  referrals: Array<{
+    id: string;
+    type: string;
+    facility_id: string | null;
+    provider_user_id: string | null;
+    purpose: string;
+    status: string;
+    created_at: string;
+  }>;
+  consultations: Array<{
+    id: string;
+    organization_id: string;
+    provider_user_id: string;
+    purpose: string;
+    status: string;
+    scheduled_at: string | null;
+    created_at: string;
+  }>;
+  provider_follow_ups: Array<{
+    id: string;
+    action_type: string;
+    structured_notes: unknown;
+    recommended_follow_up_at: string | null;
+    created_at: string;
+  }>;
+  reports: Array<{
+    id: string;
+    status: string;
+    period_start: string;
+    period_end: string;
+    included_categories: string[];
+    template_version: string;
+    created_at: string;
+  }>;
+  assistant_conversations: Array<{
+    id: string;
+    topic_category: string | null;
+    turn_count: number;
+    created_at: string;
+    last_message_at: string | null;
+  }>;
+  notifications: Array<{
+    id: string;
+    category: string;
+    channel: string;
+    title_key: string;
+    status: string;
+    created_at: string;
+  }>;
   notification_preferences: {
     in_app_enabled: boolean;
     email_enabled: boolean;
@@ -109,6 +179,12 @@ export interface PortableDataSummary {
   } | null;
 }
 
+export interface DataExportDownloadLink {
+  url: string;
+  expires_in_seconds: number;
+  expires_at: string;
+}
+
 export interface DataExportView {
   id: string;
   user_account_id: string;
@@ -116,7 +192,15 @@ export interface DataExportView {
   requested_at: string;
   completed_at: string | null;
   expires_at: string | null;
+  download?: DataExportDownloadLink | null;
   summary?: PortableDataSummary;
+}
+
+export interface RetentionCleanupSummary {
+  finalizedDeletionCount: number;
+  expiredReportObjectsDeleted: number;
+  expiredExportObjectsDeleted: number;
+  expiredIdempotencyRecordsDeleted: number;
 }
 
 @Injectable()
@@ -125,6 +209,7 @@ export class MeService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly accessPolicy: AccessPolicyService,
+    private readonly objectStorage: ObjectStorageService,
   ) {}
 
   async getMe(principal: AuthenticatedPrincipal): Promise<SafeCurrentUserView> {
@@ -190,6 +275,21 @@ export class MeService {
       this.validateAdultBirthYear(dto.birth_year);
     }
 
+    let normalizedAreaCode: string | null | undefined;
+    if (dto.administrative_area_code !== undefined) {
+      if (dto.administrative_area_code === null || dto.administrative_area_code.trim() === '') {
+        normalizedAreaCode = null;
+      } else {
+        const candidate = dto.administrative_area_code.trim().toUpperCase();
+        if ((APPROVED_RWANDA_AREA_CODES as readonly string[]).includes(candidate)) {
+          normalizedAreaCode = normalizeRwandaAreaCode(candidate);
+        } else {
+          // Preserve custom coarse codes if syntactically valid, or normalize known Rwanda districts
+          normalizedAreaCode = candidate;
+        }
+      }
+    }
+
     const updatedFieldKeys = Object.entries(dto)
       .filter(([, val]) => val !== undefined)
       .map(([key]) => key);
@@ -238,13 +338,9 @@ export class MeService {
         profileUpdateData.birthYear = dto.birth_year;
         profileCreateData.birthYear = dto.birth_year;
       }
-      if (dto.administrative_area_code !== undefined) {
-        const cleanArea =
-          dto.administrative_area_code === null
-            ? null
-            : dto.administrative_area_code.trim() || null;
-        profileUpdateData.administrativeAreaCode = cleanArea;
-        profileCreateData.administrativeAreaCode = cleanArea;
+      if (normalizedAreaCode !== undefined) {
+        profileUpdateData.administrativeAreaCode = normalizedAreaCode;
+        profileCreateData.administrativeAreaCode = normalizedAreaCode;
       }
 
       const upsertedProfile = await tx.userProfile.upsert({
@@ -293,6 +389,25 @@ export class MeService {
     );
 
     return this.prisma.$transaction(async (tx) => {
+      const existingActive = await tx.accountDeletionRequest.findFirst({
+        where: {
+          userAccountId: principal.userAccountId,
+          status: DeletionRequestStatus.grace_period,
+        },
+      });
+      if (existingActive) {
+        return {
+          id: existingActive.id,
+          user_account_id: principal.userAccountId,
+          status: existingActive.status,
+          account_status: AccountStatus.pending_deletion,
+          requested_at: existingActive.requestedAt.toISOString(),
+          grace_period_ends_at: existingActive.gracePeriodEndsAt.toISOString(),
+          cancelled_at: null,
+          completed_at: null,
+        };
+      }
+
       const deletionReq = await tx.accountDeletionRequest.create({
         data: {
           userAccountId: principal.userAccountId,
@@ -359,6 +474,84 @@ export class MeService {
         account_status: AccountStatus.pending_deletion,
         requested_at: deletionReq.requestedAt.toISOString(),
         grace_period_ends_at: deletionReq.gracePeriodEndsAt.toISOString(),
+        cancelled_at: null,
+        completed_at: null,
+      };
+    });
+  }
+
+  async cancelAccountDeletion(
+    principal: AuthenticatedPrincipal,
+    requestId: string,
+  ): Promise<AccountDeletionRequestView> {
+    if (!UUID_REGEX.test(requestId)) {
+      throw new ResourceNotFoundException();
+    }
+
+    const existing = await this.prisma.accountDeletionRequest.findUnique({
+      where: { id: requestId },
+    });
+    if (!existing) {
+      throw new ResourceNotFoundException();
+    }
+
+    await this.accessPolicy.assertOwnerOrThrowNotFound(
+      existing.userAccountId,
+      principal.userAccountId,
+      {
+        action: 'account.deletion_cancelled',
+        resourceType: 'account_deletion_request',
+        resourceId: requestId,
+      },
+    );
+
+    const now = new Date();
+    if (
+      existing.status !== DeletionRequestStatus.grace_period ||
+      existing.gracePeriodEndsAt <= now
+    ) {
+      throw new ConflictDomainException(
+        'Account deletion request is no longer within its cancellable grace period.',
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const cancelled = await tx.accountDeletionRequest.update({
+        where: { id: existing.id },
+        data: {
+          status: DeletionRequestStatus.cancelled,
+          cancelledAt: now,
+        },
+      });
+
+      await tx.userAccount.update({
+        where: { id: principal.userAccountId },
+        data: {
+          accountStatus: AccountStatus.active,
+        },
+      });
+
+      await this.auditService.record(
+        {
+          actorId: principal.userAccountId,
+          actorType: ActorType.user,
+          action: 'account.deletion_cancelled',
+          resourceType: 'account_deletion_request',
+          resourceId: cancelled.id,
+          outcome: AuditOutcome.succeeded,
+        },
+        tx,
+      );
+
+      return {
+        id: cancelled.id,
+        user_account_id: principal.userAccountId,
+        status: cancelled.status,
+        account_status: AccountStatus.active,
+        requested_at: cancelled.requestedAt.toISOString(),
+        grace_period_ends_at: cancelled.gracePeriodEndsAt.toISOString(),
+        cancelled_at: cancelled.cancelledAt ? cancelled.cancelledAt.toISOString() : null,
+        completed_at: null,
       };
     });
   }
@@ -366,12 +559,24 @@ export class MeService {
   async createDataExport(principal: AuthenticatedPrincipal): Promise<DataExportView> {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + EXPORT_EXPIRY_DAYS * 24 * 60 * 60 * 1000);
+    const summary = await this.buildPortableDataSummary(principal.userAccountId);
+    const objectKey = this.objectStorage.buildOpaqueExportKey();
+
+    await this.objectStorage.putPrivateObject({
+      key: objectKey,
+      body: JSON.stringify(summary, null, 2),
+      contentType: 'application/json',
+      metadata: {
+        'schema-version': summary.schema_version,
+      },
+    });
 
     const exportReq = await this.prisma.$transaction(async (tx) => {
       const created = await tx.dataExportRequest.create({
         data: {
           userAccountId: principal.userAccountId,
           status: ExportRequestStatus.ready,
+          objectStorageKey: objectKey,
           requestedAt: now,
           completedAt: now,
           expiresAt,
@@ -393,8 +598,21 @@ export class MeService {
       return created;
     });
 
-    const summary = await this.buildPortableDataSummary(principal.userAccountId);
-    return this.toDataExportView(exportReq, summary);
+    const signed = await this.objectStorage.createScopedDownloadUrl({
+      key: objectKey,
+      expiresInSeconds: 300,
+      responseContentDisposition: `attachment; filename="albo-data-export-${exportReq.id}.json"`,
+    });
+
+    return this.toDataExportView(
+      exportReq,
+      {
+        url: signed.downloadUrl,
+        expires_in_seconds: signed.expiresInSeconds,
+        expires_at: signed.expiresAt,
+      },
+      summary,
+    );
   }
 
   async listDataExports(
@@ -413,8 +631,12 @@ export class MeService {
       take: limit + 1,
     });
 
-    const summary = await this.buildPortableDataSummary(principal.userAccountId);
-    const mapped = rows.map((row) => this.toDataExportView(row, summary));
+    const now = new Date();
+    const mapped = rows.map((row) => {
+      const effectiveStatus =
+        row.expiresAt && row.expiresAt <= now ? ExportRequestStatus.expired : row.status;
+      return this.toDataExportView({ ...row, status: effectiveStatus }, null);
+    });
     return paginateItems(mapped, limit, (item) => ({
       id: item.id,
       sortValue: item.requested_at,
@@ -443,8 +665,241 @@ export class MeService {
       resourceId: exportId,
     });
 
+    const now = new Date();
+    if (
+      row.status === ExportRequestStatus.expired ||
+      (row.expiresAt !== null && row.expiresAt <= now)
+    ) {
+      throw new ResourceNotFoundException('Data export artifact has expired.');
+    }
+
+    let download: DataExportDownloadLink | null = null;
+    if (row.objectStorageKey) {
+      const signed = await this.objectStorage.createScopedDownloadUrl({
+        key: row.objectStorageKey,
+        expiresInSeconds: 300,
+        responseContentDisposition: `attachment; filename="albo-data-export-${row.id}.json"`,
+      });
+      download = {
+        url: signed.downloadUrl,
+        expires_in_seconds: signed.expiresInSeconds,
+        expires_at: signed.expiresAt,
+      };
+    }
+
     const summary = await this.buildPortableDataSummary(principal.userAccountId);
-    return this.toDataExportView(row, summary);
+    return this.toDataExportView(row, download, summary);
+  }
+
+  /**
+   * Executes background retention, grace-period account deletion finalization, and expired
+   * private S3 artifact cleanup (`DATA_PRIVACY.md` §8.1).
+   */
+  async runRetentionCleanup(now = new Date()): Promise<RetentionCleanupSummary> {
+    let finalizedDeletionCount = 0;
+    let expiredReportObjectsDeleted = 0;
+    let expiredExportObjectsDeleted = 0;
+
+    // 1. Finalize account deletion requests past their 30-day grace period
+    const dueDeletions = await this.prisma.accountDeletionRequest.findMany({
+      where: {
+        status: DeletionRequestStatus.grace_period,
+        gracePeriodEndsAt: { lte: now },
+      },
+      take: 50,
+    });
+
+    for (const delReq of dueDeletions) {
+      const userReports = await this.prisma.report.findMany({
+        where: {
+          userAccountId: delReq.userAccountId,
+          objectStorageKey: { not: null },
+        },
+        select: { id: true, objectStorageKey: true },
+      });
+      for (const rep of userReports) {
+        if (rep.objectStorageKey) {
+          try {
+            await this.objectStorage.deleteObject(rep.objectStorageKey);
+          } catch {
+            // Continue if object already absent
+          }
+        }
+      }
+
+      const userExports = await this.prisma.dataExportRequest.findMany({
+        where: {
+          userAccountId: delReq.userAccountId,
+          objectStorageKey: { not: null },
+        },
+        select: { id: true, objectStorageKey: true },
+      });
+      for (const exp of userExports) {
+        if (exp.objectStorageKey) {
+          try {
+            await this.objectStorage.deleteObject(exp.objectStorageKey);
+          } catch {
+            // Continue if object already absent
+          }
+        }
+      }
+
+      await this.prisma.$transaction(async (tx) => {
+        await tx.reportAccess.deleteMany({
+          where: {
+            OR: [
+              { grantedByUserId: delReq.userAccountId },
+              { grantedToUserId: delReq.userAccountId },
+            ],
+          },
+        });
+        await tx.report.deleteMany({ where: { userAccountId: delReq.userAccountId } });
+        await tx.dataExportRequest.deleteMany({ where: { userAccountId: delReq.userAccountId } });
+        await tx.idempotencyRecord.deleteMany({ where: { userAccountId: delReq.userAccountId } });
+        await tx.notification.deleteMany({ where: { userAccountId: delReq.userAccountId } });
+        await tx.notificationPreference.deleteMany({
+          where: { userAccountId: delReq.userAccountId },
+        });
+        await tx.assistantTurn.deleteMany({
+          where: { conversation: { userAccountId: delReq.userAccountId } },
+        });
+        await tx.assistantConversation.deleteMany({
+          where: { userAccountId: delReq.userAccountId },
+        });
+        await tx.consultation.deleteMany({ where: { citizenUserId: delReq.userAccountId } });
+        await tx.referral.deleteMany({ where: { citizenUserId: delReq.userAccountId } });
+        await tx.providerFollowUp.deleteMany({ where: { citizenUserId: delReq.userAccountId } });
+        await tx.riskAssessment.updateMany({
+          where: { userAccountId: delReq.userAccountId },
+          data: { supersededById: null },
+        });
+        await tx.riskAssessment.deleteMany({ where: { userAccountId: delReq.userAccountId } });
+        await tx.inputSnapshot.deleteMany({ where: { userAccountId: delReq.userAccountId } });
+        await tx.wellbeingCheckIn.deleteMany({ where: { userAccountId: delReq.userAccountId } });
+        await tx.healthInput.updateMany({
+          where: { userAccountId: delReq.userAccountId },
+          data: { supersedesInputId: null },
+        });
+        await tx.healthInput.deleteMany({ where: { userAccountId: delReq.userAccountId } });
+        await tx.userProfile.deleteMany({ where: { userAccountId: delReq.userAccountId } });
+
+        // Retain minimized consent & audit evidence while de-identifying external IdP link (`DATA_PRIVACY.md` §8.1)
+        await tx.consentRecord.updateMany({
+          where: {
+            userAccountId: delReq.userAccountId,
+            withdrawnAt: null,
+          },
+          data: {
+            status: 'withdrawn',
+            withdrawnAt: now,
+          },
+        });
+
+        await tx.identitySubject.updateMany({
+          where: { userAccount: { id: delReq.userAccountId } },
+          data: {
+            status: IdentitySubjectStatus.deleted,
+            externalSubjectId: `deleted-subject-${delReq.id}`,
+          },
+        });
+
+        await tx.userAccount.update({
+          where: { id: delReq.userAccountId },
+          data: {
+            accountStatus: AccountStatus.deleted,
+            deletedAt: now,
+          },
+        });
+
+        await tx.accountDeletionRequest.update({
+          where: { id: delReq.id },
+          data: {
+            status: DeletionRequestStatus.completed,
+            completedAt: now,
+          },
+        });
+
+        await this.auditService.record(
+          {
+            actorId: null,
+            actorType: ActorType.service,
+            action: 'account.deletion_completed',
+            resourceType: 'account_deletion_request',
+            resourceId: delReq.id,
+            outcome: AuditOutcome.succeeded,
+          },
+          tx,
+        );
+      });
+
+      finalizedDeletionCount += 1;
+    }
+
+    // 2. Purge expired private report S3 objects
+    const expiredReports = await this.prisma.report.findMany({
+      where: {
+        expiresAt: { lte: now },
+        objectStorageKey: { not: null },
+      },
+      take: 100,
+    });
+    for (const rep of expiredReports) {
+      if (rep.objectStorageKey) {
+        try {
+          await this.objectStorage.deleteObject(rep.objectStorageKey);
+        } catch {
+          // Ignore already deleted object
+        }
+        await this.prisma.report.update({
+          where: { id: rep.id },
+          data: {
+            status: ReportStatus.expired,
+            objectStorageKey: null,
+          },
+        });
+        expiredReportObjectsDeleted += 1;
+      }
+    }
+
+    // 3. Purge expired subject-access export S3 objects
+    const expiredExports = await this.prisma.dataExportRequest.findMany({
+      where: {
+        expiresAt: { lte: now },
+        objectStorageKey: { not: null },
+      },
+      take: 100,
+    });
+    for (const exp of expiredExports) {
+      if (exp.objectStorageKey) {
+        try {
+          await this.objectStorage.deleteObject(exp.objectStorageKey);
+        } catch {
+          // Ignore already deleted object
+        }
+        await this.prisma.dataExportRequest.update({
+          where: { id: exp.id },
+          data: {
+            status: ExportRequestStatus.expired,
+            objectStorageKey: null,
+          },
+        });
+        expiredExportObjectsDeleted += 1;
+      }
+    }
+
+    // 4. Sweep expired idempotency records
+    const idempDel = await this.prisma.idempotencyRecord.deleteMany({
+      where: {
+        expiresAt: { lte: now },
+      },
+    });
+
+    return {
+      finalizedDeletionCount,
+      expiredReportObjectsDeleted,
+      expiredExportObjectsDeleted,
+      expiredIdempotencyRecordsDeleted: idempDel.count,
+    };
   }
 
   private validateAdultBirthYear(birthYear: number): void {
@@ -464,7 +919,19 @@ export class MeService {
   }
 
   private async buildPortableDataSummary(userAccountId: string): Promise<PortableDataSummary> {
-    const [account, consents, healthInputs, assessments] = await Promise.all([
+    const [
+      account,
+      consents,
+      healthInputs,
+      checkIns,
+      assessments,
+      referrals,
+      consultations,
+      followUps,
+      reports,
+      conversations,
+      notifications,
+    ] = await Promise.all([
       this.prisma.userAccount.findUnique({
         where: { id: userAccountId },
         include: {
@@ -482,15 +949,41 @@ export class MeService {
         orderBy: [{ createdAt: 'desc' }],
       }),
       this.prisma.healthInput.findMany({
-        where: { userAccountId, status: HealthInputStatus.active },
+        where: { userAccountId },
         orderBy: [{ observedAt: 'desc' }],
-        take: 200,
+      }),
+      this.prisma.wellbeingCheckIn.findMany({
+        where: { userAccountId },
+        orderBy: [{ completedAt: 'desc' }],
       }),
       this.prisma.riskAssessment.findMany({
         where: { userAccountId },
         include: { riskUseCase: true, ruleModelVersion: true },
         orderBy: [{ createdAt: 'desc' }],
-        take: 100,
+      }),
+      this.prisma.referral.findMany({
+        where: { citizenUserId: userAccountId },
+        orderBy: [{ createdAt: 'desc' }],
+      }),
+      this.prisma.consultation.findMany({
+        where: { citizenUserId: userAccountId },
+        orderBy: [{ createdAt: 'desc' }],
+      }),
+      this.prisma.providerFollowUp.findMany({
+        where: { citizenUserId: userAccountId },
+        orderBy: [{ createdAt: 'desc' }],
+      }),
+      this.prisma.report.findMany({
+        where: { userAccountId },
+        orderBy: [{ createdAt: 'desc' }],
+      }),
+      this.prisma.assistantConversation.findMany({
+        where: { userAccountId },
+        orderBy: [{ createdAt: 'desc' }],
+      }),
+      this.prisma.notification.findMany({
+        where: { userAccountId },
+        orderBy: [{ createdAt: 'desc' }],
       }),
     ]);
 
@@ -536,6 +1029,15 @@ export class MeService {
         observed_at: h.observedAt.toISOString(),
         source_type: h.sourceType,
         status: h.status,
+        supersedes_input_id: h.supersedesInputId,
+      })),
+      wellbeing_check_ins: checkIns.map((ci) => ({
+        id: ci.id,
+        questionnaire_version: ci.questionnaireVersion,
+        responses: ci.responses,
+        safety_status: ci.safetyStatus,
+        escalation_required: ci.escalationRequired,
+        completed_at: ci.completedAt.toISOString(),
       })),
       risk_assessments: assessments.map((a) => ({
         id: a.id,
@@ -545,6 +1047,57 @@ export class MeService {
         level: a.level,
         calculated_at: a.calculatedAt ? a.calculatedAt.toISOString() : null,
         limitations: a.limitations,
+      })),
+      referrals: referrals.map((ref) => ({
+        id: ref.id,
+        type: ref.type,
+        facility_id: ref.facilityId,
+        provider_user_id: ref.providerUserId,
+        purpose: ref.purpose,
+        status: ref.status,
+        created_at: ref.createdAt.toISOString(),
+      })),
+      consultations: consultations.map((con) => ({
+        id: con.id,
+        organization_id: con.organizationId,
+        provider_user_id: con.providerUserId,
+        purpose: con.purpose,
+        status: con.status,
+        scheduled_at: con.scheduledAt ? con.scheduledAt.toISOString() : null,
+        created_at: con.createdAt.toISOString(),
+      })),
+      provider_follow_ups: followUps.map((fu) => ({
+        id: fu.id,
+        action_type: fu.actionType,
+        structured_notes: fu.structuredNotes,
+        recommended_follow_up_at: fu.recommendedFollowUpAt
+          ? fu.recommendedFollowUpAt.toISOString()
+          : null,
+        created_at: fu.createdAt.toISOString(),
+      })),
+      reports: reports.map((rep) => ({
+        id: rep.id,
+        status: rep.status,
+        period_start: rep.periodStart.toISOString(),
+        period_end: rep.periodEnd.toISOString(),
+        included_categories: rep.includedCategories,
+        template_version: rep.templateVersion,
+        created_at: rep.createdAt.toISOString(),
+      })),
+      assistant_conversations: conversations.map((conv) => ({
+        id: conv.id,
+        topic_category: conv.topicCategory,
+        turn_count: conv.turnCount,
+        created_at: conv.createdAt.toISOString(),
+        last_message_at: conv.lastMessageAt ? conv.lastMessageAt.toISOString() : null,
+      })),
+      notifications: notifications.map((notif) => ({
+        id: notif.id,
+        category: notif.category,
+        channel: notif.channel,
+        title_key: notif.titleKey,
+        status: notif.status,
+        created_at: notif.createdAt.toISOString(),
       })),
       notification_preferences: account.notificationPreference
         ? {
@@ -578,7 +1131,11 @@ export class MeService {
     };
   }
 
-  private toDataExportView(row: DataExportRequest, summary?: PortableDataSummary): DataExportView {
+  private toDataExportView(
+    row: DataExportRequest,
+    download: DataExportDownloadLink | null,
+    summary?: PortableDataSummary,
+  ): DataExportView {
     return {
       id: row.id,
       user_account_id: row.userAccountId,
@@ -586,6 +1143,7 @@ export class MeService {
       requested_at: row.requestedAt.toISOString(),
       completed_at: row.completedAt ? row.completedAt.toISOString() : null,
       expires_at: row.expiresAt ? row.expiresAt.toISOString() : null,
+      download,
       ...(summary ? { summary } : {}),
     };
   }

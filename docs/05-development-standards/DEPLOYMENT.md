@@ -142,8 +142,8 @@ Following DATABASE_SCHEMA §16 and [ADR-012](../06-technical-decisions/DECISIONS
 Following ARCHITECTURE §14 and SYSTEM_DESIGN §18:
 
 - **Health endpoints:**
-  - `core-api`: liveness (`/health/live`) and readiness (`/health/ready` verifying PostgreSQL, Redis, and `ai-services` reachability)
-  - `ai-services`: `/internal/v1/health` returning loaded `rule_model_version` identifiers
+  - `core-api`: liveness (`/health/live`) and readiness (`/health/ready` verifying PostgreSQL, Redis, private S3 `object_storage`, and `ai-services` reachability)
+  - `ai-services`: `/internal/v1/health` and `/internal/v1/ready` returning loaded `rule_model_version` identifiers and active `assistant_provider`
 - **Redacted structured logs and OpenTelemetry traces:**
   - Correlate requests across `core-api` → `job-worker` → `ai-services` (and `frontend` when onboarded) using `X-Request-Id` and W3C trace context.
   - Enforce the log redaction allowlist in [CODING_STANDARDS.md](CODING_STANDARDS.md) §8.2.
@@ -182,7 +182,7 @@ Before switching the production environment to accept real citizen data:
 ## 11. Open and resolved deployment decisions
 
 ### Resolved for local/CI onboarding
-- **CI platform and local container stack:** **Resolved in [ADR-016](../06-technical-decisions/DECISIONS.md)** — GitHub Actions (`.github/workflows/ci.yml`), Bun (`bun install --frozen-lockfile`), Python 3.12 + `uv` (`uv sync --frozen`), and Docker Compose (`postgis/postgis:16-3.4`, `redis:7-alpine`, `minio/minio`), without initial Kubernetes (`ADR-008`).
+- **CI platform and local container stack:** **Resolved in [ADR-016](../06-technical-decisions/DECISIONS.md) & [ADR-018](../06-technical-decisions/DECISIONS.md)** — GitHub Actions (`.github/workflows/ci.yml`), Bun `1.2.15` (`oven/bun:1.2.15-slim` with dedicated `migrator` and pruned `runtime` targets + `bun audit`), Python 3.12 + `uv` (`uv sync --frozen` + `uv run pip-audit`), and Docker Compose (`postgis/postgis:16-3.4`, `redis:7-alpine`, SHA-256-pinned MinIO with `S3_PUBLIC_ENDPOINT`, and `axllent/mailpit:v1.21.8` local SMTP testing), without initial Kubernetes (`ADR-008`).
 
 ### Remaining staging & production decisions (`OPEN-007`, `OPEN-012`)
 - Hosting provider and region satisfying Rwanda data residency and team budget (`OPEN-007`, `OPEN-012`)

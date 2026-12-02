@@ -313,10 +313,14 @@ Location filters must be explicit and bounded. Unassigned or unconsented `/api/v
 | `POST` | `/api/v1/me/notifications/{notificationId}/read` | Mark an in-app notification as read | FR-015 |
 | `GET` | `/api/v1/me/trends` | View approved historical health-input and risk-indicator trends over a selected period | FR-011, FR-036 |
 | `GET` | `/api/v1/me/reports` | List available reports | FR-037 |
-| `POST` | `/api/v1/me/reports` | Request a report (requires `report_generation` consent) | FR-037, NFR-008 |
-| `GET` | `/api/v1/me/reports/{reportId}` | View report metadata and short-lived private object-storage download URL (`ADR-017`) | FR-037 |
+| `POST` | `/api/v1/me/reports` | Request a report in `pdf`, `html`, or `json` format (requires `report_generation` consent; `defer_generation: true` enqueues to BullMQ) | FR-037, NFR-008 |
+| `GET` | `/api/v1/me/reports/{reportId}` | View report metadata and short-lived private object-storage download URL (`ADR-017`, `ADR-018`) | FR-037 |
+| `POST` | `/api/v1/me/exports` | Generate a portable subject-access data export stored in private S3 (`exports/<uuid>.json`) | FR-006, DP-007 |
+| `GET` | `/api/v1/me/exports/{exportId}` | Retrieve non-expired subject-access export metadata and short-lived presigned download URL | FR-006, DP-007 |
+| `POST` | `/api/v1/me/deletion-requests` | Request account deletion (begins 30-day grace period in `pending_deletion` status) | FR-006, DP-007 |
+| `POST` | `/api/v1/me/deletion-requests/{requestId}/cancel` | Cancel a `pending_deletion` request within the 30-day grace period and restore `active` status | FR-006, DP-007 |
 
-Report generation may run asynchronously via BullMQ, storing artifacts in private S3-compatible object storage (MinIO in local/test) and issuing short-lived presigned URLs only after ownership/grant verification (`ADR-017`).
+Report generation may run synchronously or asynchronously via BullMQ, storing printable `.pdf`, `.html`, or `.json` artifacts in private S3-compatible object storage (MinIO in local/test, presigned via `S3_PUBLIC_ENDPOINT` when configured) and issuing short-lived (`<= 300s`) presigned URLs only after ownership or `ReportAccess` grant verification (`ADR-017`, `ADR-018`). In non-production environments (`development` / `test`), machine-readable OpenAPI 3.0 specifications are exposed at `/api/docs` and `/api/docs-json`.
 
 ### 8.7 Assistant and consultations
 

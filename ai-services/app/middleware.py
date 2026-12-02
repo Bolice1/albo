@@ -16,8 +16,9 @@ from app.errors import build_error_response
 from app.logging import StructuredLogger, get_request_id, reset_request_id, set_request_id
 
 _SAFE_REQUEST_ID_RE: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
-_HEALTH_PATH: Final[str] = "/internal/v1/health"
-_PROTECTED_PREFIX: Final[str] = "/internal/v1/"
+_UNAUTHENTICATED_PATHS: Final[frozenset[str]] = frozenset(
+    {"/internal/v1/health", "/internal/v1/ready"}
+)
 
 
 def _extract_or_generate_request_id(headers: Headers) -> str:
@@ -142,7 +143,7 @@ class InternalAuthMiddleware:
         path = str(scope.get("path", ""))
         normalized_path = path.rstrip("/") if path != "/" else path
 
-        if normalized_path == _HEALTH_PATH or not path.startswith(_PROTECTED_PREFIX):
+        if normalized_path in _UNAUTHENTICATED_PATHS:
             await self.app(scope, receive, send)
             return
 
