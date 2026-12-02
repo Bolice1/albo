@@ -21,12 +21,14 @@ import { IdentityAccessModule } from '@modules/identity-access/identity-access.m
 import { NotificationsReportsModule } from '@modules/notifications-reports/notifications-reports.module';
 import { RiskAssessmentModule } from '@modules/risk-assessment/risk-assessment.module';
 import { JobsModule } from '@jobs/jobs.module';
+import { QueueProducerModule } from '@jobs/queue-producer.service';
 import { HealthModule } from './health/health.module';
 
 const CORE_DOMAIN_MODULES = [
   AppConfigModule,
   RequestContextModule,
   DatabaseModule,
+  QueueProducerModule,
   AiServiceModule,
   AuditModule,
   ConsentModule,

@@ -1,17 +1,17 @@
 import { Module } from '@nestjs/common';
 import {
   ENVIRONMENTAL_PROVIDER_ADAPTER,
-  SandboxRwandaEnvironmentalAdapter,
+  HttpEnvironmentalProviderAdapter,
 } from './weather.adapter';
 
 @Module({
   providers: [
-    SandboxRwandaEnvironmentalAdapter,
+    HttpEnvironmentalProviderAdapter,
     {
       provide: ENVIRONMENTAL_PROVIDER_ADAPTER,
-      useExisting: SandboxRwandaEnvironmentalAdapter,
+      useExisting: HttpEnvironmentalProviderAdapter,
     },
   ],
-  exports: [ENVIRONMENTAL_PROVIDER_ADAPTER, SandboxRwandaEnvironmentalAdapter],
+  exports: [ENVIRONMENTAL_PROVIDER_ADAPTER, HttpEnvironmentalProviderAdapter],
 })
 export class WeatherIntegrationModule {}

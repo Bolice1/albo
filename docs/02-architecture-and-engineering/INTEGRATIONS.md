@@ -311,12 +311,12 @@ Production credentials and real patient data must never be used in automated tes
 
 ## 19. Open and resolved integration decisions
 
-### Resolved for Phase 1 & backend onboarding
-- **Identity provider boundary:** **Resolved in [ADR-011](../06-technical-decisions/DECISIONS.md)** — standards-based OIDC/JWT verification in NestJS (Supabase Auth cloud default + offline OIDC-compatible JWT test signer).
-- **Internal AI-service integration:** **Resolved in [ADR-013](../06-technical-decisions/DECISIONS.md)** — synchronous private HTTP call (`<= 2000ms` timeout) authenticated with constant-time `X-Internal-Service-Token` for Slice 1, plus Redis + BullMQ (`ADR-008`) for asynchronous jobs.
-- **Adapter ports and local/test object storage:** **Resolved in [ADR-016](../06-technical-decisions/DECISIONS.md) & [ADR-017](../06-technical-decisions/DECISIONS.md)** — typed adapter interfaces in `backend/src/integrations/` backed by deterministic synthetic/sandbox implementations in `development`/`test`, and S3-compatible private report storage (`minio/minio` locally) with short-lived presigned URLs.
+### Resolved for Phase 1 & production-hardening onboarding
+- **Identity provider boundary:** **Resolved in [ADR-011](../06-technical-decisions/DECISIONS.md)** — standards-based OIDC/JWT verification in NestJS (`RS256`/`ES256`/`EdDSA` pinned on `JWT_JWKS_URL` in production + offline OIDC-compatible JWT test signer).
+- **Internal AI-service integration:** **Resolved in [ADR-013](../06-technical-decisions/DECISIONS.md) & [ADR-018](../06-technical-decisions/DECISIONS.md)** — synchronous private HTTP call (`<= 2000ms` timeout) authenticated with constant-time `X-Internal-Service-Token`, Zod runtime response validation, offline Core API crisis fallback (`HAZ-02`), and Redis + BullMQ (`ADR-008`) for asynchronous jobs.
+- **Real protocol integration adapters and private object storage:** **Resolved in [ADR-016](../06-technical-decisions/DECISIONS.md), [ADR-017](../06-technical-decisions/DECISIONS.md), & [ADR-018](../06-technical-decisions/DECISIONS.md)** — `HttpEnvironmentalProviderAdapter` (Open-Meteo `/v1/forecast` & `/v1/air-quality`), `HttpDirectionsAdapter` (OSRM `/route/v1/*`), and `RealExternalNotificationAdapter` (SMTP via `nodemailer`/Mailpit + HTTP webhooks) with honest unavailable states when unconfigured (`NFR-005`), plus S3-compatible private report and subject-access export storage (`minio` locally with `S3_PUBLIC_ENDPOINT` presigning) and short-lived (`<= 300s`) presigned URLs.
 
 ### Remaining vendor & pre-production decisions
-- Authoritative Rwanda facility registry, map/geocoding/routing, weather/air-quality, and external notification vendor contracts (`OPEN-010` in [DECISIONS.md](../06-technical-decisions/DECISIONS.md))
-- External AI model provider, if any (`OPEN-011`)
+- Production Rwanda facility dataset, OSRM/routing host, meteorological/air-quality endpoints, and SMTP/SMS/push gateway vendor contracts (`OPEN-010` in [DECISIONS.md](../06-technical-decisions/DECISIONS.md))
+- Production Stage-1 vs. residency-approved Stage-2 LLM provider selection (`OPEN-011`)
 - Production S3-compatible object-storage vendor, report retention window, and Rwanda data-residency compliance (`OPEN-007`, `OPEN-008`, `OPEN-012`)

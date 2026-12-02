@@ -8,7 +8,11 @@ import {
 } from '@prisma/client';
 import { AppConfigService } from '@config/app-config.service';
 import { AuthenticatedPrincipal } from '@common/decorators/authenticated-principal.interface';
-import { FeatureDisabledException, ResourceNotFoundException } from '@common/errors/app.exception';
+import {
+  DependencyUnavailableException,
+  FeatureDisabledException,
+  ResourceNotFoundException,
+} from '@common/errors/app.exception';
 import {
   CursorPaginationQueryDto,
   decodeCursor,
@@ -20,9 +24,12 @@ import {
 import {
   buildDeterministicCrisisEscalationCard,
   CrisisEscalationCard,
+  screenOfflineCrisisFallback,
 } from '@common/safety/crisis-escalation.util';
 import { PrismaService } from '@database/prisma.service';
 import {
+  AiAssistantCitation,
+  AiAssistantRespondResponse,
   AiContributingFactor,
   AiRecommendedNextStep,
   AiServiceClient,
@@ -39,6 +46,8 @@ import { CreateAssistantConversationDto, SendAssistantMessageDto } from './dto/a
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_CONVERSATION_WINDOW_TURNS = 5;
+const OFFLINE_ASSISTANT_DISCLAIMER =
+  'This guidance provides general preventive health education only. It is NOT a medical diagnosis, prescription, or treatment plan, and does not replace care from a licensed clinician.';
 
 export interface AssistantTurnView {
   id: string;
@@ -73,6 +82,7 @@ export interface AssistantMessageResponseView {
   referenced_assessment_id: string | null;
   rule_model_version: string | null;
   suggested_actions: AiSuggestedActionCode[];
+  citations: AiAssistantCitation[];
   verified_facilities: FacilityView[];
   crisis_escalation: CrisisEscalationCard | null;
   safety_metadata: {
@@ -339,30 +349,90 @@ export class AssistantService {
       '',
     );
 
-    const aiResponse = await this.aiServiceClient.respondAssistant({
-      conversation_id: conversation.id,
-      authorization_context: {
-        consent_verified: true,
-        consent_purpose_code: 'assistant_conversations',
-        consent_version: 'v1',
-      },
-      user_message: sanitizedUserMessage,
-      conversation_window: conversationWindow,
-      authorized_context_snapshot: {
-        latest_assessment: latestAssessmentContext,
-        has_verified_facilities: hasVerifiedFacilities,
-        topic_hint: conversation.topicCategory,
-      },
-    });
+    let aiResponse: Omit<AiAssistantRespondResponse, 'request_id' | 'conversation_id'>;
+    try {
+      aiResponse = await this.aiServiceClient.respondAssistant({
+        conversation_id: conversation.id,
+        authorization_context: {
+          consent_verified: true,
+          consent_purpose_code: 'assistant_conversations',
+          consent_version: 'v1',
+        },
+        user_message: sanitizedUserMessage,
+        conversation_window: conversationWindow,
+        authorized_context_snapshot: {
+          latest_assessment: latestAssessmentContext,
+          has_verified_facilities: hasVerifiedFacilities,
+          topic_hint: conversation.topicCategory,
+        },
+      });
+    } catch (err) {
+      if (!(err instanceof DependencyUnavailableException)) {
+        throw err;
+      }
+      // Deterministic Core API offline crisis fallback (AI_ARCHITECTURE.md §9, HAZ-02)
+      const offline = screenOfflineCrisisFallback({ text: sanitizedUserMessage });
+      if (offline.escalationRequired) {
+        aiResponse = {
+          adapter_version: 'core-api-offline-safety-fallback-v1',
+          response_type: 'escalation',
+          message_text:
+            'Your message includes signs that may require immediate human or emergency clinical care. Albo is an automated preventive assistant and cannot handle emergencies. Please contact emergency services or go to a verified health facility immediately.',
+          disclaimer: OFFLINE_ASSISTANT_DISCLAIMER,
+          referenced_assessment_id: null,
+          rule_model_version: null,
+          suggested_actions: ['contact_emergency_support', 'view_facilities'],
+          recommended_facility_tags: offline.recommendedFacilityTags,
+          citations: [],
+          safety_metadata: {
+            pre_filter_triggered: true,
+            post_filter_triggered: false,
+            escalation_required: true,
+            escalation_category: offline.category,
+            reason_codes: [...offline.reasonCodes, 'AI_SERVICE_UNAVAILABLE_FALLBACK'],
+          },
+        };
+      } else {
+        aiResponse = {
+          adapter_version: 'core-api-offline-safety-fallback-v1',
+          response_type: 'unavailable',
+          message_text:
+            'Preventive educational assistant guidance is temporarily unavailable while Core health records, facility search, and reports remain accessible. If you feel unwell or need clinical care, please consult a licensed healthcare provider.',
+          disclaimer: OFFLINE_ASSISTANT_DISCLAIMER,
+          referenced_assessment_id: null,
+          rule_model_version: null,
+          suggested_actions: hasVerifiedFacilities ? ['view_facilities'] : [],
+          recommended_facility_tags: hasVerifiedFacilities ? ['primary_care'] : [],
+          citations: [],
+          safety_metadata: {
+            pre_filter_triggered: false,
+            post_filter_triggered: false,
+            escalation_required: false,
+            escalation_category: null,
+            reason_codes: ['AI_SERVICE_UNAVAILABLE_FALLBACK'],
+          },
+        };
+      }
+    }
 
     const shouldInjectFacilities =
       aiResponse.safety_metadata.escalation_required ||
       aiResponse.suggested_actions.includes('view_facilities');
 
+    let preferredAreaCode: string | null = null;
+    if (shouldInjectFacilities) {
+      const profile = await this.prisma.userProfile.findUnique({
+        where: { userAccountId: principal.userAccountId },
+        select: { administrativeAreaCode: true },
+      });
+      preferredAreaCode = profile?.administrativeAreaCode ?? null;
+    }
+
     const verifiedFacilities = shouldInjectFacilities
       ? await this.facilitiesCareService.findVerifiedFacilitiesByTags(
           aiResponse.recommended_facility_tags,
           4,
+          preferredAreaCode,
         )
       : [];
 
@@ -373,18 +443,27 @@ export class AssistantService {
         )
       : null;
 
+    const reasonCodes = aiResponse.safety_metadata.reason_codes ?? [];
+    const isInjectionAttempt =
+      aiResponse.safety_metadata.pre_filter_triggered &&
+      reasonCodes.some((code: string) => code.startsWith('INJECTION_'));
+
+    const userBoundedSummary = aiResponse.safety_metadata.escalation_required
+      ? '[REDACTED_SAFETY_ESCALATION_TURN]'
+      : isInjectionAttempt
+        ? '[REDACTED_PROMPT_INJECTION_ATTEMPT]'
+        : `[user_turn:${aiResponse.response_type}]`;
+
     const now = new Date();
     const assistantTurn = await this.prisma.$transaction(async (tx) => {
-      // Minimize retained content: never retain raw crisis/trauma messages in `assistant_turns`
+      // Minimize retained content: never retain raw crisis/trauma or prompt-injection payloads in `assistant_turns`
       await tx.assistantTurn.create({
         data: {
           conversationId: conversation.id,
           role: 'user',
           escalationTriggered: aiResponse.safety_metadata.escalation_required,
-          safetyReasonCodes: aiResponse.safety_metadata.reason_codes ?? [],
-          boundedSummaryText: aiResponse.safety_metadata.escalation_required
-            ? '[REDACTED_SAFETY_ESCALATION_TURN]'
-            : `[user_turn:${aiResponse.response_type}]`,
+          safetyReasonCodes: reasonCodes,
+          boundedSummaryText: userBoundedSummary,
         },
       });
 
@@ -396,7 +475,7 @@ export class AssistantService {
           referencedAssessmentId: aiResponse.referenced_assessment_id ?? null,
           adapterVersion: aiResponse.adapter_version,
           escalationTriggered: aiResponse.safety_metadata.escalation_required,
-          safetyReasonCodes: aiResponse.safety_metadata.reason_codes ?? [],
+          safetyReasonCodes: reasonCodes,
           boundedSummaryText: aiResponse.message_text.slice(0, 280),
         },
       });
@@ -444,6 +523,7 @@ export class AssistantService {
       referenced_assessment_id: aiResponse.referenced_assessment_id ?? null,
       rule_model_version: aiResponse.rule_model_version ?? null,
       suggested_actions: aiResponse.suggested_actions,
+      citations: aiResponse.citations ?? [],
       verified_facilities: verifiedFacilities,
       crisis_escalation: crisisEscalation,
       safety_metadata: {
@@ -451,7 +531,7 @@ export class AssistantService {
         post_filter_triggered: aiResponse.safety_metadata.post_filter_triggered,
         escalation_required: aiResponse.safety_metadata.escalation_required,
         escalation_category: aiResponse.safety_metadata.escalation_category ?? null,
-        reason_codes: aiResponse.safety_metadata.reason_codes ?? [],
+        reason_codes: reasonCodes,
       },
     };
   }

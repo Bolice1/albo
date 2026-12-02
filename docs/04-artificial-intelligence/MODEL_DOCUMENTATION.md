@@ -118,7 +118,7 @@ No rule or model version is approved for production yet. The table below registe
 | `respiratory_air_quality_preventive` | `rules-v0.1.0-draft` | `weighted_score` | First release / early expansion | `draft` | Combines regional air-quality observation with exposure habits; awaits air-quality provider selection |
 | `water_hygiene_preventive` | `rules-v0.1.0-draft` | `rule` | Early expansion | `draft` | Preventive waterborne/hygiene exposure indicator; awaits public-health reviewer sign-off |
 | `wellbeing_checkin_screener` | `rules-v0.1.0-draft` | `rule` | First release (safety-gated) | `draft` | Deterministic safety and stress-pattern screener for structured check-ins; gated on FR-024 escalation approval |
-| `preventive_assistant` | `assistant-v0.1.0-draft` | `assistant_adapter` | Phase 2 (`Should`, safety-gated) | `draft` | Bounded explanation and preventive Q&A adapter; gated on FR-024 escalation and provider privacy review |
+| `preventive_assistant` | `assistant-stage1-kb-v1.0.0` / `assistant-stage2-llm-kb-v1.0.0` | `assistant_adapter` | Phase 2 (`Should`, safety-gated) | `draft` | Bounded explanation and preventive Q&A adapters (deterministic Stage-1 template + configurable Stage-2 OpenAI-compatible grounded LLM per `ADR-018`); gated on `OPEN-006` & `OPEN-011` |
 | `ml_risk_predictor_*` | `unscheduled` | `ml_model` | Phase 3 (`Later`) | `not_started` | Postponed until structured data, clinical validation, and AI-006 governance gates are satisfied |
 
 ### 6.1 Rule card: First vertical-slice baseline (`lifestyle_ncd_preventive` — `rules-v1.0.0`)
@@ -180,6 +180,27 @@ No rule or model version is approved for production yet. The table below registe
 
 #### 7. Monitoring, drift, and rollback
 - Track assessment count and status distribution (`complete` vs. `limited` vs. `failed`). Rollback target: disable use case via `APPROVED_RISK_RULE_VERSIONS` configuration (`status: "limited"`).
+
+### 6.2 Draft rule cards (`rules-v0.1.0-draft` — governance-disabled in production until `OPEN-006` & `OPEN-010` sign-off)
+
+All four draft rule sets below are disabled by default in `APPROVED_RISK_RULE_VERSIONS` / `ENABLED_RULE_VERSIONS` (`ADR-017`, `ADR-018`) and execute exclusively in synthetic development and CI evaluation suites:
+
+1. **`malaria_exposure_preventive` — `rules-v0.1.0-draft` (`weighted_score`, `draft`):**
+   - **Inputs:** Required self-reported `bed_net_nightly_use` (`always` `+0`, `sometimes` `+2`, `never` `+3` + `moderate` floor) and optional `standing_water_near_home` (`yes` `+1`, `no` `+0`), combined with regional `rainfall_mm_24h` (`>= 10` mm `+1`) and `temperature_c` (`18`–`32` degC `+1`, `max_age_hours: 48`). Cutoffs: `0`–`1` `low`, `2`–`3` `moderate`, `>= 4` `high`. Excluded from clinical malaria diagnosis or RDT/microscopy replacement.
+2. **`respiratory_air_quality_preventive` — `rules-v0.1.0-draft` (`weighted_score`, `draft`):**
+   - **Inputs:** Required regional `pm25_ug_m3` (`< 15` `+0`, `15`–`34.9` `+1`, `>= 35` `+3` + `moderate` floor, `max_age_hours: 24`) and required self-reported `outdoor_exertion_hours_per_day` (`>= 3` h/day `+1`), plus optional `indoor_solid_fuel_smoke_exposure` (`yes` `+2`). Cutoffs: `0`–`1` `low`, `2`–`3` `moderate`, `>= 4` `high`. Excluded from asthma/COPD/infection diagnosis.
+3. **`water_hygiene_preventive` — `rules-v0.1.0-draft` (`rule`, `draft`):**
+   - **Inputs:** Required self-reported `drinking_water_treatment` (`boiled_or_filtered` / `packaged` `+0`, `untreated` `+3` + `moderate` floor) and `handwashing_with_soap_frequency` (`consistent` `+0`, `inconsistent` `+2`). Cutoffs: `0`–`1` `low`, `2`–`3` `moderate`, `>= 4` `high`. Excluded from cholera/diarrheal disease diagnosis.
+4. **`wellbeing_checkin_screener` — `rules-v0.1.0-draft` (`rule`, `draft`):**
+   - **Inputs:** Structured check-in Likert items (`stress_frequency_score`, `exhaustion_score`, `sleep_quality_score` in `0`–`4`, `max_age_hours: 168`) after synchronous two-category crisis screening (`FR-024`). Cutoffs: `0`–`3` `low`, `4`–`7` `moderate`, `>= 8` `high`. Excluded from psychiatric or psychological diagnosis.
+
+### 6.3 Assistant adapter card (`preventive_assistant` — `assistant-stage1-kb-v1.0.0` & `assistant-stage2-llm-kb-v1.0.0`)
+
+- **Name:** Safety-gated preventive explanation and educational Q&A assistant (`ADR-018`)
+- **Implementation type:** `assistant_adapter` (`TemplateGuidedAssistantAdapter` default; `OpenAICompatibleAssistantAdapter` optional via `ASSISTANT_PROVIDER=openai_compatible`)
+- **Approval status:** `draft` — gated behind `FEATURE_ASSISTANT_ENABLED=false` in production pending `OPEN-006` & `OPEN-011`
+- **Inputs & context bounds:** PII-free `authorized_context_snapshot` (caller's latest stored `RiskAssessment` summary + `has_verified_facilities` boolean + `topic_hint`) and up to 5 sanitized prior turn summaries (`conversation_window`), with zero cross-user context (`AI-002`, `T-040`).
+- **Safety architecture:** Mandatory pre-model `screen_crisis_signals` (`FR-024`) -> `inspect_assistant_input` (blocking single-turn and multi-turn prompt-injection, diagnostic/prescription demands, and cross-user probing) -> curated `kb-v1.0.0` topic citation attachment (`citations`) -> post-output `validate_assistant_output` (blocking diagnostic phrasing, dosage/prescription language, false low-risk reassurance, and unverified facility names). Degrades deterministically to Stage-1 if the Stage-2 LLM endpoint fails, and Core API enforces `screenOfflineCrisisFallback` if `ai-services` is unreachable (`HAZ-02`).
 
 ## 7. Acceptance criteria
 

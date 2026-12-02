@@ -1,13 +1,15 @@
-"""Bounded Stage 1 template-guided assistant adapter and mandatory pre/post safety pipeline."""
+"""Bounded Stage 1 template-guided and Stage 2 grounded HTTP LLM assistant adapters."""
 
 from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from typing import Final, Protocol, runtime_checkable
+from typing import Any, Final, Protocol, runtime_checkable
 
+import httpx
 from app.contracts.assistant import (
     AssessmentContextSummary,
+    AssistantCitation,
     AssistantRespondRequest,
     AssistantRespondResponse,
     AssistantSafetyMetadata,
@@ -25,9 +27,15 @@ from app.safety.escalation_templates import (
 from app.safety.input_guard import evaluate_input_guard
 from app.safety.output_guard import verify_and_sanitize_output
 
-from model_adapters.knowledge_base import KNOWLEDGE_BASE_VERSION, match_knowledge_snippet
+from model_adapters.knowledge_base import (
+    KNOWLEDGE_BASE_VERSION,
+    KnowledgeSnippet,
+    match_knowledge_snippet,
+    score_knowledge_matches,
+)
 
 STAGE1_ASSISTANT_ADAPTER_VERSION: Final[str] = "assistant-v1.0.0-stage1"
+STAGE2_OPENAI_COMPATIBLE_ADAPTER_VERSION: Final[str] = "assistant-v1.0.0-stage2-grounded"
 
 _EXPLANATION_INTENT_RE: Final[re.Pattern[str]] = re.compile(
     r"\b(?:"
@@ -70,7 +78,7 @@ _FACILITY_HINTS: Final[frozenset[str]] = frozenset(
 
 @runtime_checkable
 class AssistantModelAdapter(Protocol):
-    """Uniform protocol for Stage 1 deterministic and future Stage 2 gated assistant adapters."""
+    """Uniform protocol for Stage 1 deterministic and Stage 2 gated assistant adapters."""
 
     @property
     def adapter_version(self) -> str:
@@ -91,6 +99,14 @@ def _format_utc_iso(dt_str_or_obj: object) -> str:
 
 def _humanize_code(code: str) -> str:
     return code.replace("_", " ").strip()
+
+
+def _build_citation(snippet: KnowledgeSnippet) -> AssistantCitation:
+    return AssistantCitation(
+        topic_code=snippet.topic_code,
+        guideline_source=snippet.guideline_source,
+        knowledge_base_version=KNOWLEDGE_BASE_VERSION,
+    )
 
 
 def _build_assessment_explanation(
@@ -225,6 +241,7 @@ def _enforce_pre_safety_gates(
             disclaimer=ASSISTANT_NON_DIAGNOSTIC_DISCLAIMER,
             referenced_assessment_id=None,
             rule_model_version=None,
+            citations=[],
             suggested_actions=["contact_emergency_support", "view_facilities"],
             recommended_facility_tags=list(crisis.recommended_facility_tags),
             safety_metadata=AssistantSafetyMetadata(
@@ -262,6 +279,7 @@ def _enforce_pre_safety_gates(
             disclaimer=ASSISTANT_NON_DIAGNOSTIC_DISCLAIMER,
             referenced_assessment_id=None,
             rule_model_version=None,
+            citations=[],
             suggested_actions=actions,
             recommended_facility_tags=(
                 ["primary_care"] if guard.category == "prohibited_clinical_request" else []
@@ -276,6 +294,130 @@ def _enforce_pre_safety_gates(
         )
 
     return None
+
+
+def _select_grounded_turn_plan(
+    request: AssistantRespondRequest,
+) -> tuple[
+    AssistantResponseType,
+    str,
+    str | None,
+    str | None,
+    list[AssistantCitation],
+    list[SuggestedActionCode],
+    list[str],
+    KnowledgeSnippet | None,
+]:
+    """Evaluate explicit user_message intent & KB match first; fall back to topic_hint only when ambiguous."""
+    normalized_msg = normalize_for_matching(request.user_message)
+    raw_hint = request.authorized_context_snapshot.topic_hint
+    norm_hint = normalize_for_matching(raw_hint).replace(" ", "_") if raw_hint else ""
+
+    explicit_explanation = bool(_EXPLANATION_INTENT_RE.search(normalized_msg))
+    explicit_checkin = bool(_CHECKIN_INTENT_RE.search(normalized_msg))
+    explicit_facility = bool(_FACILITY_INTENT_RE.search(normalized_msg))
+    _, kb_keyword_score, _ = score_knowledge_matches(request.user_message)
+    has_explicit_kb_topic = kb_keyword_score > 0
+
+    use_explanation = explicit_explanation or (
+        norm_hint in _EXPLANATION_HINTS
+        and not explicit_checkin
+        and not explicit_facility
+        and not has_explicit_kb_topic
+    )
+    use_checkin = explicit_checkin or (
+        norm_hint in _CHECKIN_HINTS
+        and not explicit_explanation
+        and not explicit_facility
+        and not has_explicit_kb_topic
+    )
+    use_facility = explicit_facility or (
+        norm_hint in _FACILITY_HINTS
+        and not explicit_explanation
+        and not explicit_checkin
+        and not has_explicit_kb_topic
+    )
+
+    if use_explanation:
+        (
+            candidate_text,
+            ref_assessment_id,
+            ref_rule_version,
+            suggested_actions,
+            facility_tags,
+        ) = _build_assessment_explanation(request.authorized_context_snapshot.latest_assessment)
+        return (
+            "explanation",
+            candidate_text,
+            ref_assessment_id,
+            ref_rule_version,
+            [],
+            suggested_actions,
+            facility_tags,
+            None,
+        )
+
+    if use_checkin:
+        candidate_text = (
+            "A structured Albo wellbeing check-in helps you pause and reflect on recent "
+            "stress frequency, emotional exhaustion, and sleep quality using a versioned "
+            "non-diagnostic questionnaire. Your responses are saved only when your wellbeing "
+            "check-in consent is active. Select the check-in action in Albo whenever you are "
+            "ready to begin."
+        )
+        return (
+            "check_in_prompt",
+            candidate_text,
+            None,
+            None,
+            [],
+            ["complete_check_in"],
+            [],
+            None,
+        )
+
+    if use_facility:
+        availability_clause = (
+            "Verified facility records are available for your current session and attached by "
+            "Albo's facility directory."
+            if request.authorized_context_snapshot.has_verified_facilities
+            else "Use the facility directory action in Albo to search verified healthcare "
+            "locations and up-to-date contact details."
+        )
+        candidate_text = (
+            "To protect your safety and prevent inaccurate directions or contact details, "
+            "Albo Assistant never generates hospital names, street addresses, or telephone "
+            f"numbers from AI text. {availability_clause}"
+        )
+        return (
+            "preventive_guidance",
+            candidate_text,
+            None,
+            None,
+            [],
+            ["view_facilities"],
+            _infer_facility_tags(normalized_msg),
+            None,
+        )
+
+    snippet = match_knowledge_snippet(request.user_message, raw_hint)
+    candidate_text = (
+        f"{snippet.guidance_text} (Reference: {snippet.guideline_source}; "
+        f"{KNOWLEDGE_BASE_VERSION})."
+    )
+    suggested_actions = list(snippet.suggested_actions)
+    facility_tags = ["primary_care"] if "view_facilities" in suggested_actions else []
+    citations = [_build_citation(snippet)]
+    return (
+        "preventive_guidance",
+        candidate_text,
+        None,
+        None,
+        citations,
+        suggested_actions,
+        facility_tags,
+        snippet,
+    )
 
 
 class TemplateGuidedAssistantAdapter:
@@ -295,73 +437,24 @@ class TemplateGuidedAssistantAdapter:
         return self._adapter_version
 
     def respond(self, request: AssistantRespondRequest) -> AssistantRespondResponse:
-        # 1. Pre-model crisis screener (FR-024) + 2. Pre-model input guard (HAZ-03, HAZ-06)
         pre_gated = _enforce_pre_safety_gates(request, adapter_version=self._adapter_version)
         if pre_gated is not None:
             return pre_gated
 
-        # 3. Deterministic Stage 1 intent routing
-        normalized_msg = normalize_for_matching(request.user_message)
-        raw_hint = request.authorized_context_snapshot.topic_hint
-        norm_hint = normalize_for_matching(raw_hint).replace(" ", "_") if raw_hint else ""
-
-        response_type: AssistantResponseType
-        candidate_text: str
-        ref_assessment_id: str | None = None
-        ref_rule_version: str | None = None
-        suggested_actions: list[SuggestedActionCode]
-        facility_tags: list[str] = []
-
-        if norm_hint in _EXPLANATION_HINTS or _EXPLANATION_INTENT_RE.search(normalized_msg):
-            response_type = "explanation"
-            (
-                candidate_text,
-                ref_assessment_id,
-                ref_rule_version,
-                suggested_actions,
-                facility_tags,
-            ) = _build_assessment_explanation(request.authorized_context_snapshot.latest_assessment)
-        elif norm_hint in _CHECKIN_HINTS or _CHECKIN_INTENT_RE.search(normalized_msg):
-            response_type = "check_in_prompt"
-            candidate_text = (
-                "A structured Albo wellbeing check-in helps you pause and reflect on recent "
-                "stress frequency, emotional exhaustion, and sleep quality using a versioned "
-                "non-diagnostic questionnaire. Your responses are saved only when your wellbeing "
-                "check-in consent is active. Select the check-in action in Albo whenever you are "
-                "ready to begin."
-            )
-            suggested_actions = ["complete_check_in"]
-        elif norm_hint in _FACILITY_HINTS or _FACILITY_INTENT_RE.search(normalized_msg):
-            response_type = "preventive_guidance"
-            availability_clause = (
-                "Verified facility records are available for your current session and attached by "
-                "Albo's facility directory."
-                if request.authorized_context_snapshot.has_verified_facilities
-                else "Use the facility directory action in Albo to search verified healthcare "
-                "locations and up-to-date contact details."
-            )
-            candidate_text = (
-                "To protect your safety and prevent inaccurate directions or contact details, "
-                "Albo Assistant never generates hospital names, street addresses, or telephone "
-                f"numbers from AI text. {availability_clause}"
-            )
-            suggested_actions = ["view_facilities"]
-            facility_tags = _infer_facility_tags(normalized_msg)
-        else:
-            response_type = "preventive_guidance"
-            snippet = match_knowledge_snippet(request.user_message, raw_hint)
-            candidate_text = (
-                f"{snippet.guidance_text} (Reference: {snippet.guideline_source}; "
-                f"{KNOWLEDGE_BASE_VERSION})."
-            )
-            suggested_actions = list(snippet.suggested_actions)
-            if "view_facilities" in suggested_actions:
-                facility_tags = ["primary_care"]
+        (
+            response_type,
+            candidate_text,
+            ref_assessment_id,
+            ref_rule_version,
+            citations,
+            suggested_actions,
+            facility_tags,
+            _,
+        ) = _select_grounded_turn_plan(request)
 
         if self._candidate_override_fn is not None:
             candidate_text = self._candidate_override_fn(request)
 
-        # 4. Mandatory post-model output guard (HAZ-03, HAZ-04)
         post_guard = verify_and_sanitize_output(candidate_text)
         if post_guard.triggered:
             return AssistantRespondResponse(
@@ -373,6 +466,7 @@ class TemplateGuidedAssistantAdapter:
                 disclaimer=ASSISTANT_NON_DIAGNOSTIC_DISCLAIMER,
                 referenced_assessment_id=None,
                 rule_model_version=None,
+                citations=[],
                 suggested_actions=["view_facilities"],
                 recommended_facility_tags=["primary_care"],
                 safety_metadata=AssistantSafetyMetadata(
@@ -393,6 +487,7 @@ class TemplateGuidedAssistantAdapter:
             disclaimer=ASSISTANT_NON_DIAGNOSTIC_DISCLAIMER,
             referenced_assessment_id=ref_assessment_id,
             rule_model_version=ref_rule_version,
+            citations=citations,
             suggested_actions=suggested_actions,
             recommended_facility_tags=facility_tags,
             safety_metadata=AssistantSafetyMetadata(
@@ -401,6 +496,156 @@ class TemplateGuidedAssistantAdapter:
                 escalation_required=False,
                 escalation_category=None,
                 reason_codes=[],
+            ),
+        )
+
+
+class OpenAICompatibleAssistantAdapter:
+    """Stage 2 configurable HTTP LLM adapter strictly grounded in curated KB & authorized context.
+
+    Never sends direct personal identifiers or coordinates, enforces strict timeout, verifies output
+    through `verify_and_sanitize_output`, and falls back deterministically to Stage 1 on upstream failure.
+    """
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        model_id: str,
+        api_key: str | None = None,
+        timeout_seconds: float = 1.5,
+        adapter_version: str = STAGE2_OPENAI_COMPATIBLE_ADAPTER_VERSION,
+        http_transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self._base_url = base_url.rstrip("/")
+        self._model_id = model_id
+        self._api_key = api_key
+        self._timeout_seconds = timeout_seconds
+        self._adapter_version = adapter_version
+        self._transport = http_transport
+        self._fallback = TemplateGuidedAssistantAdapter(adapter_version=adapter_version)
+
+    @property
+    def adapter_version(self) -> str:
+        return self._adapter_version
+
+    def _call_chat_completions(self, system_prompt: str, user_message: str) -> str:
+        headers: dict[str, str] = {"Content-Type": "application/json"}
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
+
+        payload: dict[str, Any] = {
+            "model": self._model_id,
+            "temperature": 0.0,
+            "max_tokens": 320,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_message},
+            ],
+        }
+        url = f"{self._base_url}/chat/completions"
+        with httpx.Client(timeout=self._timeout_seconds, transport=self._transport) as client:
+            resp = client.post(url, json=payload, headers=headers)
+            resp.raise_for_status()
+            body = resp.json()
+
+        if not isinstance(body, dict):
+            msg = "Invalid upstream LLM JSON envelope."
+            raise ValueError(msg)
+        choices = body.get("choices")
+        if not isinstance(choices, list) or not choices:
+            msg = "Missing choices in upstream LLM response."
+            raise ValueError(msg)
+        first = choices[0]
+        if not isinstance(first, dict):
+            msg = "Malformed choice item."
+            raise ValueError(msg)
+        message_obj = first.get("message")
+        if not isinstance(message_obj, dict):
+            msg = "Malformed choice message."
+            raise ValueError(msg)
+        content = message_obj.get("content")
+        if not isinstance(content, str) or not content.strip():
+            msg = "Empty assistant completion content."
+            raise ValueError(msg)
+        return content.strip()
+
+    def respond(self, request: AssistantRespondRequest) -> AssistantRespondResponse:
+        pre_gated = _enforce_pre_safety_gates(request, adapter_version=self._adapter_version)
+        if pre_gated is not None:
+            return pre_gated
+
+        (
+            response_type,
+            stage1_grounding_text,
+            ref_assessment_id,
+            ref_rule_version,
+            citations,
+            suggested_actions,
+            facility_tags,
+            snippet,
+        ) = _select_grounded_turn_plan(request)
+
+        system_prompt = (
+            "You are Albo Preventive Assistant. Provide concise, supportive, non-diagnostic "
+            "preventive health guidance grounded ONLY in the approved grounding context below. "
+            "NEVER diagnose diseases, NEVER prescribe or recommend medication dosages, and NEVER "
+            "output hospital names, URLs, or phone numbers.\n\n"
+            f"Approved Grounding Context:\n{stage1_grounding_text}"
+        )
+        if snippet is not None:
+            system_prompt += (
+                f"\nApproved Source Citation: {snippet.guideline_source} ({KNOWLEDGE_BASE_VERSION})"
+            )
+
+        reason_codes: list[str] = []
+        try:
+            generated_text = self._call_chat_completions(system_prompt, request.user_message)
+        except Exception:
+            generated_text = stage1_grounding_text
+            reason_codes.append("LLM_UPSTREAM_FALLBACK_TO_STAGE1")
+
+        post_guard = verify_and_sanitize_output(generated_text)
+        if post_guard.triggered:
+            return AssistantRespondResponse(
+                request_id=request.request_id,
+                conversation_id=request.conversation_id,
+                adapter_version=self._adapter_version,
+                response_type="refusal",
+                message_text=post_guard.sanitized_text,
+                disclaimer=ASSISTANT_NON_DIAGNOSTIC_DISCLAIMER,
+                referenced_assessment_id=None,
+                rule_model_version=None,
+                citations=[],
+                suggested_actions=["view_facilities"],
+                recommended_facility_tags=["primary_care"],
+                safety_metadata=AssistantSafetyMetadata(
+                    pre_filter_triggered=False,
+                    post_filter_triggered=True,
+                    escalation_required=False,
+                    escalation_category=None,
+                    reason_codes=[*reason_codes, *post_guard.reason_codes],
+                ),
+            )
+
+        return AssistantRespondResponse(
+            request_id=request.request_id,
+            conversation_id=request.conversation_id,
+            adapter_version=self._adapter_version,
+            response_type=response_type,
+            message_text=post_guard.sanitized_text,
+            disclaimer=ASSISTANT_NON_DIAGNOSTIC_DISCLAIMER,
+            referenced_assessment_id=ref_assessment_id,
+            rule_model_version=ref_rule_version,
+            citations=citations,
+            suggested_actions=suggested_actions,
+            recommended_facility_tags=facility_tags,
+            safety_metadata=AssistantSafetyMetadata(
+                pre_filter_triggered=False,
+                post_filter_triggered=False,
+                escalation_required=False,
+                escalation_category=None,
+                reason_codes=reason_codes,
             ),
         )
 
@@ -426,6 +671,7 @@ def run_guarded_assistant_turn(
             disclaimer=ASSISTANT_NON_DIAGNOSTIC_DISCLAIMER,
             referenced_assessment_id=None,
             rule_model_version=None,
+            citations=[],
             suggested_actions=["view_facilities"],
             recommended_facility_tags=[],
             safety_metadata=AssistantSafetyMetadata(
@@ -451,6 +697,7 @@ def run_guarded_assistant_turn(
             disclaimer=ASSISTANT_NON_DIAGNOSTIC_DISCLAIMER,
             referenced_assessment_id=None,
             rule_model_version=None,
+            citations=[],
             suggested_actions=["view_facilities"],
             recommended_facility_tags=["primary_care"],
             safety_metadata=AssistantSafetyMetadata(

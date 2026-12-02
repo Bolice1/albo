@@ -30,6 +30,12 @@ const optionalNonEmptyString = z.preprocess(
   z.string().min(1).optional(),
 );
 
+const optionalUrl = (label: string) =>
+  z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+    z.string().url(`${label} must be a valid URL`).optional(),
+  );
+
 export const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'staging', 'production']).default('development'),
@@ -53,24 +59,42 @@ export const envSchema = z
 
     AI_SERVICE_URL: z.string().url('AI_SERVICE_URL must be a valid URL'),
     AI_SERVICE_TOKEN: z.string().min(32, 'AI_SERVICE_TOKEN must be at least 32 characters'),
-    AI_SERVICE_TIMEOUT_MS: z.coerce.number().int().min(50).max(30000).default(2000),
+    // ADR-013 synchronous ceiling <= 2000ms
+    AI_SERVICE_TIMEOUT_MS: z.coerce.number().int().min(50).max(2000).default(2000),
+    AI_SERVICE_WORKER_TIMEOUT_MS: z.coerce.number().int().min(100).max(10000).default(5000),
 
     JWT_ISSUER: z.string().min(1).default('https://auth.synthetic.albo.invalid'),
     JWT_AUDIENCE: z.string().min(1).default('albo-core-api'),
-    JWT_JWKS_URL: z.preprocess(
-      (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
-      z.string().url('JWT_JWKS_URL must be a valid URL').optional(),
-    ),
+    JWT_JWKS_URL: optionalUrl('JWT_JWKS_URL'),
     JWT_HS256_SECRET: z.preprocess(
       (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
       z.string().min(32, 'JWT_HS256_SECRET must be at least 32 characters').optional(),
     ),
 
     S3_ENDPOINT: z.string().url().default('http://127.0.0.1:9000'),
+    S3_PUBLIC_ENDPOINT: optionalUrl('S3_PUBLIC_ENDPOINT'),
     S3_REGION: z.string().min(1).default('us-east-1'),
     S3_BUCKET: z.string().min(1).default('albo-synthetic-reports'),
     S3_ACCESS_KEY: optionalNonEmptyString,
     S3_SECRET_KEY: optionalNonEmptyString,
+
+    // Configurable real external provider endpoints (graceful degradation when unset — NFR-005)
+    WEATHER_API_BASE_URL: optionalUrl('WEATHER_API_BASE_URL'),
+    AIR_QUALITY_API_BASE_URL: optionalUrl('AIR_QUALITY_API_BASE_URL'),
+    ENVIRONMENTAL_SOURCE_CODE_METEO: z.string().min(1).default('open_meteo_regional_weather'),
+    ENVIRONMENTAL_SOURCE_CODE_AIR: z.string().min(1).default('open_meteo_regional_air_quality'),
+    ROUTING_API_BASE_URL: optionalUrl('ROUTING_API_BASE_URL'),
+    EXTERNAL_HTTP_TIMEOUT_MS: z.coerce.number().int().min(100).max(10000).default(3000),
+
+    // Real SMTP & webhook notification transport configuration (INTEGRATIONS.md §10)
+    SMTP_HOST: optionalNonEmptyString,
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
+    SMTP_SECURE: booleanStringSchema(false),
+    SMTP_USER: optionalNonEmptyString,
+    SMTP_PASS: optionalNonEmptyString,
+    SMTP_FROM: z.string().min(3).default('noreply@albo.rw'),
+    SMS_WEBHOOK_URL: optionalUrl('SMS_WEBHOOK_URL'),
+    PUSH_WEBHOOK_URL: optionalUrl('PUSH_WEBHOOK_URL'),
 
     CORS_ALLOWED_ORIGINS: z.string().default('http://localhost:3000'),
 

@@ -24,7 +24,7 @@ jobs:
           GITLEAKS_CONFIG: .gitleaks.toml
 
   ai-services:
-    name: AI Services (Ruff, Mypy Strict, Pytest & 7 Safety Suites)
+    name: AI Services (Ruff, Mypy Strict, pip-audit & 7 Safety Suites)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -42,7 +42,11 @@ jobs:
           uv run ruff check .
           uv run ruff format --check .
       - name: Strict static type check (Mypy)
-        run: uv run mypy --strict app data_processing risk_engine model_adapters evaluation
+        run: uv run mypy --strict app data_processing risk_engine model_adapters evaluation tests
+      - name: Dependency vulnerability audit (pip-audit)
+        run: |
+          mkdir -p -m 700 /tmp/pip-audit-cache
+          uv run pip-audit --cache-dir /tmp/pip-audit-cache
       - name: Unit, contract & 7 pre-release AI safety evaluation suites
         run: uv run pytest -v
 
@@ -70,18 +74,20 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.2.14"
+          bun-version: "1.2.15"
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
-      - name: Apply Prisma migrations & check status
+      - name: Apply Prisma migrations & verify reference catalog bootstrap
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/albo_ci_migrations?schema=public # ggignore
         run: |
           bun x prisma migrate deploy
           bun x prisma migrate status
+          bun run prisma:generate
+          bun run seed:reference
 
   backend:
-    name: Core API & Worker (Bun Lint, Typecheck, Build & Full Integration Matrix)
+    name: Core API & Worker (Bun Lint, Audit, Typecheck, Build & Full Integration Matrix)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -114,26 +120,47 @@ jobs:
           python-version: "3.12"
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.2.14"
-      - name: Start MinIO S3 container for report storage integration tests
+          bun-version: "1.2.15"
+      - name: Start MinIO S3 and Mailpit SMTP containers for live protocol integration tests
         run: |
           docker run -d --name albo-ci-minio \
             -p 127.0.0.1:9000:9000 \
             -e MINIO_ROOT_USER=minioadmin \
             -e MINIO_ROOT_PASSWORD=minioadmin \
-            elestio/minio:latest server /data # ggignore
+            elestio/minio@sha256:25348a257f1ece1b192f25f6cd9854618fa86422ac87b494b5d4e629c556d4bd server /data # ggignore
+          docker run -d --name albo-ci-mailpit \
+            -p 127.0.0.1:1025:1025 \
+            -p 127.0.0.1:8025:8025 \
+            axllent/mailpit:v1.21.8
           for i in $(seq 1 25); do
-            curl -fsS http://127.0.0.1:9000/minio/health/live && break
+            curl -fsS http://127.0.0.1:9000/minio/health/live && curl -fsS http://127.0.0.1:8025/api/v1/info && break
             sleep 1
           done
           curl -fsS http://127.0.0.1:9000/minio/health/live
+          curl -fsS http://127.0.0.1:8025/api/v1/info >/dev/null
       - name: Install AI service locked dependencies
         working-directory: ai-services
         run: uv sync --frozen
-      - name: Install backend dependencies & generate Prisma client
+      - name: Install backend dependencies & enforce zero critical advisories
         working-directory: backend
         run: |
           bun install --frozen-lockfile
+          bun audit --json > /tmp/bun-audit.json || true
+          bun -e '
+            const fs = require("node:fs");
+            const report = JSON.parse(fs.readFileSync("/tmp/bun-audit.json", "utf8"));
+            const critical = [];
+            for (const [pkg, advisories] of Object.entries(report)) {
+              for (const adv of advisories) {
+                if (adv.severity === "critical") critical.push(`${pkg}: ${adv.title}`);
+              }
+            }
+            if (critical.length > 0) {
+              console.error("Critical vulnerabilities detected:", critical);
+              process.exit(1);
+            }
+            console.log("bun audit verified: 0 critical advisories.");
+          '
           bun run prisma:generate
       - name: Lint, format check, strict typecheck & build
         working-directory: backend
@@ -142,13 +169,16 @@ jobs:
           bun run lint
           bun run typecheck
           bun run build
-      - name: Deploy migrations & run unit + authorization/IDOR/consent/safety integration suite
+      - name: Deploy migrations & run unit + authorization/IDOR/consent/safety/contracts integration suite
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/albo_test?schema=public # ggignore
           REDIS_URL: redis://127.0.0.1:6379/1
           S3_ENDPOINT: http://127.0.0.1:9000
+          S3_PUBLIC_ENDPOINT: http://127.0.0.1:9000
           S3_ACCESS_KEY: minioadmin
           S3_SECRET_KEY: minioadmin # ggignore
+          SMTP_HOST: 127.0.0.1
+          SMTP_PORT: "1025"
         run: |
           (
             cd ai-services
@@ -178,5 +208,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build ai-services non-root image
         run: docker build --file ai-services/Dockerfile ai-services -t albo-ai-services:ci
-      - name: Build backend (core-api & job-worker) non-root image
-        run: docker build --file backend/Dockerfile backend -t albo-backend:ci
+      - name: Build backend migrator & pruned non-root runtime images
+        run: |
+          docker build --file backend/Dockerfile --target migrator backend -t albo-backend-migrator:ci
+          docker build --file backend/Dockerfile --target runtime backend -t albo-backend:ci

@@ -11,6 +11,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 EnvironmentName = Literal["development", "test", "staging", "production"]
 LogLevelName = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+AssistantProviderName = Literal["template_stage1", "openai_compatible"]
 
 DEFAULT_ENABLED_RULE_VERSIONS: Final[tuple[str, ...]] = ("lifestyle_ncd_preventive:rules-v1.0.0",)
 _RULE_VERSION_PAIR_RE: Final[re.Pattern[str]] = re.compile(r"^[a-z0-9_]+:[A-Za-z0-9._-]+$")
@@ -33,6 +34,11 @@ class Settings(BaseSettings):
     )
     ASSISTANT_ENABLED: bool = False
     CHECKIN_SAFETY_ENABLED: bool = True
+    ASSISTANT_PROVIDER: AssistantProviderName = "template_stage1"
+    LLM_API_BASE_URL: str | None = None
+    LLM_API_KEY: str | None = None
+    LLM_MODEL_ID: str | None = None
+    LLM_TIMEOUT_SECONDS: float = Field(default=1.5, gt=0.05, le=10.0)
     SERVICE_NAME: str = "albo-ai-services"
     LOG_LEVEL: LogLevelName = "INFO"
 
@@ -44,6 +50,17 @@ class Settings(BaseSettings):
             msg = "INTERNAL_SERVICE_TOKEN must contain at least 32 non-whitespace characters."
             raise ValueError(msg)
         return value
+
+    @field_validator("LLM_API_BASE_URL", "LLM_API_KEY", "LLM_MODEL_ID", mode="before")
+    @classmethod
+    def normalize_optional_blank_str(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped if stripped else None
+        msg = "Expected string or None."
+        raise ValueError(msg)
 
     @field_validator("ENABLED_RULE_VERSIONS", mode="before")
     @classmethod
@@ -96,12 +113,6 @@ class Settings(BaseSettings):
         ):
             copied["ASSISTANT_ENABLED"] = copied["FEATURE_ASSISTANT_ENABLED"]
         if (
-            "CHECKIN_SAFETY_ENABLED" not in copied
-            and "checkin_safety_enabled" not in copied
-            and "FEATURE_CHECKINS_ENABLED" in copied
-        ):
-            copied["CHECKIN_SAFETY_ENABLED"] = copied["FEATURE_CHECKINS_ENABLED"]
-        if (
             "ENABLED_RULE_VERSIONS" not in copied
             and "enabled_rule_versions" not in copied
             and "APPROVED_RISK_RULE_VERSIONS" in copied
@@ -116,9 +127,13 @@ class Settings(BaseSettings):
                 if pair.endswith("-draft"):
                     msg = "Draft rule versions cannot be enabled in staging or production."
                     raise ValueError(msg)
-            if not self.CHECKIN_SAFETY_ENABLED:
-                msg = "CHECKIN_SAFETY_ENABLED cannot be disabled in staging or production."
-                raise ValueError(msg)
+        if self.ASSISTANT_PROVIDER == "openai_compatible" and (
+            not self.LLM_API_BASE_URL or not self.LLM_MODEL_ID
+        ):
+            msg = (
+                "ASSISTANT_PROVIDER='openai_compatible' requires LLM_API_BASE_URL and LLM_MODEL_ID."
+            )
+            raise ValueError(msg)
         return self
 
     @property

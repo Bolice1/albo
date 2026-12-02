@@ -4,6 +4,7 @@ import { DependencyUnavailableException, ErrorDetail } from '@common/errors/app.
 import { PrismaService } from '@database/prisma.service';
 import { RedisService } from '@database/redis.service';
 import { AiServiceClient } from '@integrations/ai-service/ai-service.client';
+import { ObjectStorageService } from '@integrations/storage/object-storage.service';
 
 export interface LivenessPayload {
   status: 'ok';
@@ -17,6 +18,7 @@ export interface ReadinessPayload {
     postgres: 'up' | 'down';
     redis: 'up' | 'down';
     ai_service: 'up' | 'down';
+    object_storage: 'up' | 'down';
   };
 }
 
@@ -27,6 +29,7 @@ export class HealthController {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly aiServiceClient: AiServiceClient,
+    private readonly objectStorage: ObjectStorageService,
   ) {}
 
   @Get('live')
@@ -39,16 +42,18 @@ export class HealthController {
 
   @Get('ready')
   async getReadiness(): Promise<ReadinessPayload> {
-    const [postgresUp, redisUp, aiServiceUp] = await Promise.all([
+    const [postgresUp, redisUp, aiServiceUp, storageUp] = await Promise.all([
       this.prisma.checkReady(),
       this.redis.ping(),
       this.checkAiServiceUp(),
+      this.objectStorage.checkReadiness(),
     ]);
 
     const dependencies: ReadinessPayload['dependencies'] = {
       postgres: postgresUp ? 'up' : 'down',
       redis: redisUp ? 'up' : 'down',
       ai_service: aiServiceUp ? 'up' : 'down',
+      object_storage: storageUp ? 'up' : 'down',
     };
 
     const unhealthyDetails: ErrorDetail[] = [];
@@ -60,6 +65,9 @@ export class HealthController {
     }
     if (!aiServiceUp) {
       unhealthyDetails.push({ field: 'ai_service', reason: 'down' });
+    }
+    if (!storageUp) {
+      unhealthyDetails.push({ field: 'object_storage', reason: 'down' });
     }
 
     if (unhealthyDetails.length > 0) {

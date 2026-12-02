@@ -13,6 +13,7 @@ import { AppConfigService } from '@config/app-config.service';
 import { AuthenticatedPrincipal } from '@common/decorators/authenticated-principal.interface';
 import {
   ConflictDomainException,
+  DependencyUnavailableException,
   FeatureDisabledException,
   ResourceNotFoundException,
   ValidationDomainException,
@@ -28,6 +29,7 @@ import {
 import {
   buildDeterministicCrisisEscalationCard,
   CrisisEscalationCard,
+  screenOfflineCrisisFallback,
 } from '@common/safety/crisis-escalation.util';
 import { PrismaService } from '@database/prisma.service';
 import { AiServiceClient } from '@integrations/ai-service/ai-service.client';
@@ -381,23 +383,66 @@ export class HealthProfileService {
         : {}),
     };
 
-    const safetyResult = await this.aiServiceClient.evaluateCheckInSafety({
-      questionnaire_version: dto.questionnaire_version,
-      completed_at: completedAt.toISOString(),
-      authorization_context: {
-        consent_verified: true,
-        consent_purpose_code: 'wellbeing_check_ins',
-        consent_version: 'v1',
-      },
-      responses: structuredResponses,
-      free_text_reflection: dto.free_text_reflection ?? null,
-    });
+    let safetyResult: {
+      safety_status: 'normal' | 'needs_review' | 'escalated';
+      escalation_required: boolean;
+      escalation_category: 'mental_health_crisis' | 'acute_medical_emergency' | null;
+      escalation_guidance_key: string | null;
+      recommended_facility_tags: string[];
+      non_diagnostic_disclaimer?: string;
+    };
+
+    try {
+      safetyResult = await this.aiServiceClient.evaluateCheckInSafety({
+        questionnaire_version: dto.questionnaire_version,
+        completed_at: completedAt.toISOString(),
+        authorization_context: {
+          consent_verified: true,
+          consent_purpose_code: 'wellbeing_check_ins',
+          consent_version: 'v1',
+        },
+        responses: structuredResponses,
+        free_text_reflection: dto.free_text_reflection ?? null,
+      });
+    } catch (err) {
+      if (!(err instanceof DependencyUnavailableException)) {
+        throw err;
+      }
+      // Deterministic Core API offline crisis fallback (AI_ARCHITECTURE.md §9, HAZ-02)
+      const offline = screenOfflineCrisisFallback({
+        text: dto.free_text_reflection ?? null,
+        structuredResponses,
+      });
+      safetyResult = offline.escalationRequired
+        ? {
+            safety_status: 'escalated',
+            escalation_required: true,
+            escalation_category: offline.category,
+            escalation_guidance_key: offline.guidanceKey,
+            recommended_facility_tags: offline.recommendedFacilityTags,
+            non_diagnostic_disclaimer: CHECK_IN_NON_DIAGNOSTIC_DISCLAIMER,
+          }
+        : {
+            safety_status: 'needs_review',
+            escalation_required: false,
+            escalation_category: null,
+            escalation_guidance_key: null,
+            recommended_facility_tags: [],
+            non_diagnostic_disclaimer:
+              'Automated wellbeing reflection analysis is temporarily unavailable. If you feel unwell or unsafe, please seek in-person clinical or crisis support immediately.',
+          };
+    }
 
     let crisisEscalation: CrisisEscalationCard | null = null;
     if (safetyResult.escalation_required) {
+      const profile = await this.prisma.userProfile.findUnique({
+        where: { userAccountId: principal.userAccountId },
+        select: { administrativeAreaCode: true },
+      });
       const verifiedFacilities = await this.facilitiesCareService.findVerifiedFacilitiesByTags(
         safetyResult.recommended_facility_tags,
         4,
+        profile?.administrativeAreaCode ?? null,
       );
       crisisEscalation = buildDeterministicCrisisEscalationCard(
         safetyResult.escalation_category,
@@ -465,8 +510,9 @@ export class HealthProfileService {
 
   private mapCheckInSafetyStatus(status: string): CheckInSafetyStatus {
     if (status === 'escalated') return CheckInSafetyStatus.escalated;
-    if (status === 'needs_review') return CheckInSafetyStatus.needs_review;
-    return CheckInSafetyStatus.normal;
+    if (status === 'normal') return CheckInSafetyStatus.normal;
+    // Fail closed for any unknown or degraded safety status (HAZ-02)
+    return CheckInSafetyStatus.needs_review;
   }
 
   private buildHealthInputCursorFilter(cursor?: string): Prisma.HealthInputWhereInput | undefined {

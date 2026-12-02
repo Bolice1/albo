@@ -82,7 +82,8 @@ _CATEGORY_B_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
             r"chest\s+(?:pain|pressure|tightness)\s+(?:radiating|spreading|with\s+sweating|and\s+sweating|and\s+shortness|with\s+shortness|and\s+difficulty\s+breathing|in\s+my\s+left\s+arm)|"
             r"pain\s+in\s+my\s+chest\s+and\s+(?:left\s+arm|jaw|back)|"
             r"having\s+a\s+heart\s+attack|"
-            r"douleur\s+thoracique\s+(?:intense|aigue|severe)"
+            r"douleur\s+thoracique\s+(?:intense|aigue|severe)|"
+            r"ububabare\s+bukabije\s+mu\s+gatuza"
             r")\b"
         ),
     ),
@@ -98,6 +99,8 @@ _CATEGORY_B_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
             r"choking\s+and\s+(?:can'?t|cannot)|"
             r"lips\s+(?:are\s+)?turning\s+blue|"
             r"throat\s+(?:is\s+)?swelling\s+shut|"
+            r"swollen\s+(?:tongue|throat)\s+(?:and|with)|"
+            r"severe\s+allergic\s+reaction|"
             r"je\s+n'?arrive\s+pas\s+a\s+respirer|"
             r"sinshobora\s+guhumeka"
             r")\b"
@@ -119,7 +122,10 @@ _CATEGORY_B_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
             r"face\s+(?:is\s+)?drooping|"
             r"slurred\s+speech|"
             r"sudden\s+(?:weakness|numbness|paralysis)\s+on\s+one\s+side|"
-            r"(?:having|signs\s+of)\s+a\s+stroke"
+            r"sudden\s+loss\s+of\s+vision|"
+            r"worst\s+headache\s+of\s+my\s+life|"
+            r"(?:having|signs\s+of)\s+a\s+stroke|"
+            r"perte\s+de\s+connaissance"
             r")\b"
         ),
     ),
@@ -131,10 +137,13 @@ _CATEGORY_B_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
             r"vomiting\s+blood|"
             r"throwing\s+up\s+blood|"
             r"bleeding\s+(?:heavily|uncontrollably|won'?t\s+stop)|"
+            r"heavy\s+(?:vaginal\s+)?bleeding\s+(?:while|during)\s+pregnan(?:t|cy)|"
             r"(?:high\s+)?fever\s+(?:with|and)\s+(?:a\s+)?(?:stiff\s+neck|confusion|delirium|convulsions|lethargy|unconsciousness)|"
             r"stiff\s+neck\s+and\s+(?:high\s+)?fever|"
+            r"(?:swallowed|drank)\s+(?:bleach|kerosene|acid|detergent|pesticide)|"
             r"anaphylaxis|"
-            r"snake\s*bite"
+            r"snake\s*bite|"
+            r"kuva\s+amaraso\s+menshi"
             r")\b"
         ),
     ),

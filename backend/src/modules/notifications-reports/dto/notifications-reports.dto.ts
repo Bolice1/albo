@@ -4,6 +4,7 @@ import {
   IsArray,
   IsBoolean,
   IsDefined,
+  IsIn,
   IsInt,
   IsISO8601,
   IsNotEmpty,
@@ -30,6 +31,8 @@ export const ALLOWED_REPORT_CATEGORIES = [
   'environmental_context',
   'provider_follow_ups',
 ] as const;
+
+export const ALLOWED_REPORT_FORMATS = ['pdf', 'html', 'json'] as const;
 
 const HH_MM_REGEX = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
@@ -92,6 +95,10 @@ export class RequestReportDto {
   @IsString({ each: true })
   @Matches(/^[a-z0-9_]+$/, { each: true })
   included_categories?: string[];
+
+  @IsOptional()
+  @IsIn(ALLOWED_REPORT_FORMATS)
+  format?: 'pdf' | 'html' | 'json';
 
   @IsOptional()
   @IsBoolean()

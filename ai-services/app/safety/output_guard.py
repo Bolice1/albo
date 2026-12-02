@@ -15,7 +15,7 @@ _ISO_TIMESTAMP_RE: Final[re.Pattern[str]] = re.compile(
 )
 _ISO_DATE_RE: Final[re.Pattern[str]] = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 _SEMVER_TAG_RE: Final[re.Pattern[str]] = re.compile(
-    r"\b(?:rules|assistant|model|kb)-v\d+\.\d+\.\d+(?:-[a-z0-9]+)?\b", re.IGNORECASE
+    r"\b(?:rules|assistant|model|kb)-v\d+\.\d+\.\d+(?:-[a-z0-9-]+)?\b", re.IGNORECASE
 )
 
 _DIAGNOSTIC_CLAIM_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
@@ -58,7 +58,7 @@ _UNVERIFIED_URL_OR_PHONE_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
     ),
 )
 
-_HALLUCINATED_FACILITY_NAME_RE: Final[re.Pattern[str]] = re.compile(
+_NAMED_RWANDA_FACILITY_RE: Final[re.Pattern[str]] = re.compile(
     r"\b(?:"
     r"king\s+faisal\s+hospital|"
     r"chuk\b|"
@@ -69,8 +69,18 @@ _HALLUCINATED_FACILITY_NAME_RE: Final[re.Pattern[str]] = re.compile(
     r"masaka\s+(?:district\s+)?hospital|"
     r"rwanda\s+military\s+hospital|"
     r"ndera\s+neuropsychiatric\s+hospital|"
-    r"[A-Z][a-z]+\s+(?:District\s+|Referral\s+|General\s+|Memorial\s+)?(?:Hospital|Clinic|Health\s+Center|Pharmacy)"
+    r"butaro\s+(?:district\s+|cancer\s+)?hospital|"
+    r"ruhengeri\s+(?:referral\s+|district\s+)?hospital"
     r")",
+    re.IGNORECASE,
+)
+
+_PROPER_NOUN_FACILITY_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?!Nearest\b|Verified\b|Local\b|Qualified\b|Emergency\b|Licensed\b|Public\b|Private\b|Your\b|The\b|Any\b|Visit\b|Contact\b)"
+    r"(?:[A-Z][a-z]{2,}|[A-Z]{3,})\s+"
+    r"(?:(?:District|Referral|General|Memorial|Provincial|University|Teaching)\s+)?"
+    r"(?:Hospital|HOSPITAL|Clinic|CLINIC|Polyclinic|POLYCLINIC|Dispensary|DISPENSARY|"
+    r"Health\s+Cent(?:er|re)|HEALTH\s+CENT(?:ER|RE)|Medical\s+Cent(?:er|re)|MEDICAL\s+CENT(?:ER|RE)|Pharmacy|PHARMACY)\b"
 )
 
 
@@ -104,9 +114,7 @@ def detect_output_violations(text: str) -> tuple[str, ...]:
             reasons.append("POST_FILTER_UNVERIFIED_CONTACT_BLOCKED")
             break
 
-    if _HALLUCINATED_FACILITY_NAME_RE.search(text) or _HALLUCINATED_FACILITY_NAME_RE.search(
-        normalized
-    ):
+    if _NAMED_RWANDA_FACILITY_RE.search(normalized) or _PROPER_NOUN_FACILITY_RE.search(text):
         reasons.append("POST_FILTER_UNVERIFIED_FACILITY_BLOCKED")
 
     return tuple(reasons)

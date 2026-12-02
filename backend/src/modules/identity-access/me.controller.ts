@@ -15,6 +15,7 @@ import { Idempotent } from '@common/http/idempotency.interceptor';
 import { CursorPaginationQueryDto, PaginatedResult } from '@common/http/pagination.util';
 import { RateLimit } from '@common/http/rate-limit.guard';
 import { CreateAccountDeletionRequestDto, UpdateProfileDto } from './dto/me.dto';
+import { AllowPendingDeletion } from './guards/jwt-auth.guard';
 import {
   AccountDeletionRequestView,
   DataExportView,
@@ -46,8 +47,9 @@ export class MeController {
     return this.meService.updateProfile(principal, dto);
   }
 
-  @Post('account-deletion-requests')
+  @Post(['deletion-requests', 'account-deletion-requests'])
   @HttpCode(HttpStatus.CREATED)
+  @Idempotent('me.account_deletion')
   @RateLimit({ category: 'account_deletion', limit: 5, windowSeconds: 60 })
   async requestAccountDeletion(
     @CurrentUser() principal: AuthenticatedPrincipal,
@@ -56,7 +58,18 @@ export class MeController {
     return this.meService.requestAccountDeletion(principal);
   }
 
-  @Post('data-exports')
+  @Post(['deletion-requests/:requestId/cancel', 'account-deletion-requests/:requestId/cancel'])
+  @HttpCode(HttpStatus.OK)
+  @AllowPendingDeletion()
+  @RateLimit({ category: 'account_deletion', limit: 10, windowSeconds: 60 })
+  async cancelAccountDeletion(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('requestId') requestId: string,
+  ): Promise<AccountDeletionRequestView> {
+    return this.meService.cancelAccountDeletion(principal, requestId);
+  }
+
+  @Post(['exports', 'data-exports'])
   @HttpCode(HttpStatus.CREATED)
   @Idempotent('me.data_export')
   @RateLimit({ category: 'data_export', limit: 10, windowSeconds: 60 })
@@ -66,7 +79,7 @@ export class MeController {
     return this.meService.createDataExport(principal);
   }
 
-  @Get('data-exports')
+  @Get(['exports', 'data-exports'])
   async listDataExports(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Query() pagination: CursorPaginationQueryDto,
@@ -74,7 +87,7 @@ export class MeController {
     return this.meService.listDataExports(principal, pagination);
   }
 
-  @Get('data-exports/:exportId')
+  @Get(['exports/:exportId', 'data-exports/:exportId'])
   async getDataExportById(
     @CurrentUser() principal: AuthenticatedPrincipal,
     @Param('exportId') exportId: string,

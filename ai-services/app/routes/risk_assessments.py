@@ -27,6 +27,11 @@ async def calculate_risk_assessment(
         payload,
         enabled_versions=settings.enabled_rule_version_set,
     )
+    counters: dict[str, int] | None = getattr(request.app.state, "telemetry_counters", None)
+    if counters is not None:
+        counters["risk_calculations_total"] = counters.get("risk_calculations_total", 0) + 1
+        if response.safety_metadata.escalation_required:
+            counters["safety_escalations_total"] = counters.get("safety_escalations_total", 0) + 1
 
     logger.info(
         "risk_assessment_calculated",

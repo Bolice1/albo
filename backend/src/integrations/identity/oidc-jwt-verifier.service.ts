@@ -81,7 +81,10 @@ export class OidcJwtVerifierService {
       };
 
       const verified = this.remoteJwks
-        ? await jwtVerify(rawToken, this.remoteJwks, verifyOptions)
+        ? await jwtVerify(rawToken, this.remoteJwks, {
+            ...verifyOptions,
+            algorithms: ['RS256', 'ES256', 'EdDSA'],
+          })
         : this.hs256Key
           ? await jwtVerify(rawToken, this.hs256Key, {
               ...verifyOptions,

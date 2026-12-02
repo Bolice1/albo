@@ -1,76 +1,53 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
-import { Job, Queue, Worker } from 'bullmq';
+import { Job, Worker } from 'bullmq';
+import { PinoLogger } from 'nestjs-pino';
 import { AppConfigService } from '@config/app-config.service';
 import { EnvironmentService } from '@modules/environment/environment.service';
+import { MeService } from '@modules/identity-access/me.service';
 import { NotificationsReportsService } from '@modules/notifications-reports/notifications-reports.service';
 import { RiskAssessmentService } from '@modules/risk-assessment/risk-assessment.service';
+import { buildBullConnectionConfig, QueueProducerService } from './queue-producer.service';
 import {
   ALBO_QUEUE_NAMES,
-  AlboQueueName,
   EnvironmentIngestionJobPayload,
   NotificationDeliveryJobPayload,
   ReportGenerationJobPayload,
+  RetentionCleanupJobPayload,
   RiskAssessmentJobPayload,
 } from './queues.constants';
 
 @Injectable()
 export class JobsService implements OnModuleDestroy {
-  private readonly queues = new Map<AlboQueueName, Queue>();
   private readonly workers: Worker[] = [];
 
   constructor(
     private readonly config: AppConfigService,
+    private readonly queueProducer: QueueProducerService,
     private readonly environmentService: EnvironmentService,
     private readonly riskAssessmentService: RiskAssessmentService,
     private readonly notificationsReportsService: NotificationsReportsService,
+    private readonly meService: MeService,
+    private readonly logger: PinoLogger,
   ) {}
 
   async enqueueReportGeneration(payload: ReportGenerationJobPayload): Promise<string> {
-    const queue = this.getOrCreateQueue(ALBO_QUEUE_NAMES.REPORT_GENERATION);
-    const job = await queue.add('generate-report', payload, {
-      jobId: `report-${payload.report_id}`,
-      attempts: 3,
-      backoff: { type: 'exponential', delay: 500 },
-      removeOnComplete: 100,
-      removeOnFail: 200,
-    });
-    return job.id ?? `report-${payload.report_id}`;
+    return this.queueProducer.enqueueReportGeneration(payload);
   }
 
   async enqueueRiskAssessment(payload: RiskAssessmentJobPayload): Promise<string> {
-    const queue = this.getOrCreateQueue(ALBO_QUEUE_NAMES.RISK_ASSESSMENT);
-    const job = await queue.add('calculate-risk', payload, {
-      jobId: `risk-${payload.assessment_id}`,
-      attempts: 2,
-      backoff: { type: 'fixed', delay: 500 },
-      removeOnComplete: 100,
-      removeOnFail: 200,
-    });
-    return job.id ?? `risk-${payload.assessment_id}`;
+    return this.queueProducer.enqueueRiskAssessment(payload);
   }
 
   async enqueueNotificationDelivery(payload: NotificationDeliveryJobPayload): Promise<string> {
-    const queue = this.getOrCreateQueue(ALBO_QUEUE_NAMES.NOTIFICATION_DELIVERY);
-    const job = await queue.add('deliver-notification', payload, {
-      jobId: `notif-${payload.notification_id}`,
-      attempts: 3,
-      backoff: { type: 'exponential', delay: 500 },
-      removeOnComplete: 100,
-      removeOnFail: 200,
-    });
-    return job.id ?? `notif-${payload.notification_id}`;
+    return this.queueProducer.enqueueNotificationDelivery(payload);
   }
 
   async enqueueEnvironmentIngestion(payload: EnvironmentIngestionJobPayload): Promise<string> {
-    const queue = this.getOrCreateQueue(ALBO_QUEUE_NAMES.ENVIRONMENT_INGESTION);
-    const job = await queue.add('ingest-environment', payload, {
-      jobId: payload.idempotency_key,
-      attempts: 3,
-      backoff: { type: 'exponential', delay: 500 },
-      removeOnComplete: 100,
-      removeOnFail: 200,
-    });
-    return job.id ?? payload.idempotency_key;
+    return this.queueProducer.enqueueEnvironmentIngestion(payload);
+  }
+
+  async enqueueRetentionCleanup(payload: RetentionCleanupJobPayload): Promise<string> {
+    return this.queueProducer.enqueueRetentionCleanup(payload);
   }
 
   async processReportJob(payload: ReportGenerationJobPayload): Promise<void> {
@@ -93,8 +70,12 @@ export class JobsService implements OnModuleDestroy {
     });
   }
 
+  async processRetentionCleanupJob(_payload: RetentionCleanupJobPayload): Promise<void> {
+    await this.meService.runRetentionCleanup();
+  }
+
   /**
-   * Starts BullMQ Redis workers for all 4 bounded domain queues (`job-worker` runtime).
+   * Starts BullMQ Redis workers for all 5 bounded domain queues (`job-worker` runtime).
    * Payloads carry opaque IDs only (zero PHI or credentials in Redis — T-020), and every
    * personal-data processor re-checks active consent at execution time (T-044).
    */
@@ -103,7 +84,7 @@ export class JobsService implements OnModuleDestroy {
       return;
     }
 
-    const connection = this.buildBullConnectionOptions();
+    const connection = buildBullConnectionConfig(this.config.redisUrl);
 
     const reportWorker = new Worker<ReportGenerationJobPayload>(
       ALBO_QUEUE_NAMES.REPORT_GENERATION,
@@ -137,54 +118,52 @@ export class JobsService implements OnModuleDestroy {
       { connection, concurrency: 2 },
     );
 
-    this.workers.push(reportWorker, riskWorker, notifWorker, envWorker);
+    const retentionWorker = new Worker<RetentionCleanupJobPayload>(
+      ALBO_QUEUE_NAMES.RETENTION_CLEANUP,
+      async (job: Job<RetentionCleanupJobPayload>) => {
+        await this.processRetentionCleanupJob(job.data);
+      },
+      { connection, concurrency: 1 },
+    );
+
+    const candidateWorkers: Worker[] = [
+      reportWorker,
+      riskWorker,
+      notifWorker,
+      envWorker,
+      retentionWorker,
+    ];
+    for (const worker of candidateWorkers) {
+      worker.on('error', (err) => {
+        this.logger.error(
+          { queue: worker.name, error_type: err?.name ?? 'WorkerError' },
+          'bullmq_worker_runtime_error',
+        );
+      });
+      worker.on('failed', (job, err) => {
+        this.logger.warn(
+          {
+            queue: worker.name,
+            job_id: job?.id ?? 'unknown',
+            attempts_made: job?.attemptsMade ?? 0,
+            error_type: err?.name ?? 'JobError',
+          },
+          'bullmq_job_failed',
+        );
+      });
+    }
+
+    this.workers.push(...candidateWorkers);
     await Promise.all(this.workers.map((w) => w.waitUntilReady()));
   }
 
   async stopAll(): Promise<void> {
     const activeWorkers = this.workers.splice(0, this.workers.length);
     await Promise.allSettled(activeWorkers.map((w) => w.close()));
-
-    const activeQueues = Array.from(this.queues.values());
-    this.queues.clear();
-    await Promise.allSettled(activeQueues.map((q) => q.close()));
+    await this.queueProducer.closeQueues();
   }
 
   async onModuleDestroy(): Promise<void> {
     await this.stopAll();
-  }
-
-  private getOrCreateQueue(name: AlboQueueName): Queue {
-    const existing = this.queues.get(name);
-    if (existing) {
-      return existing;
-    }
-    const created = new Queue(name, {
-      connection: this.buildBullConnectionOptions(),
-    });
-    this.queues.set(name, created);
-    return created;
-  }
-
-  private buildBullConnectionOptions(): {
-    host: string;
-    port: number;
-    db: number;
-    password?: string;
-    username?: string;
-    maxRetriesPerRequest: null;
-  } {
-    const parsed = new URL(this.config.redisUrl);
-    const dbPath = parsed.pathname.replace(/^\//, '');
-    const db = dbPath ? Number(dbPath) || 0 : 0;
-
-    return {
-      host: parsed.hostname || '127.0.0.1',
-      port: parsed.port ? Number(parsed.port) : 6379,
-      db,
-      ...(parsed.username ? { username: decodeURIComponent(parsed.username) } : {}),
-      ...(parsed.password ? { password: decodeURIComponent(parsed.password) } : {}),
-      maxRetriesPerRequest: null,
-    };
   }
 }

@@ -194,7 +194,7 @@ export class AccessPolicyService {
         denialReason = 'organization_inactive';
         continue;
       }
-      if (!candidate.allowedScopes.includes(requiredScope)) {
+      if (!this.hasEquivalentAssignmentScope(candidate.allowedScopes, requiredScope)) {
         denialReason = 'missing_assignment_scope';
         continue;
       }
@@ -297,5 +297,31 @@ export class AccessPolicyService {
         reason,
       },
     });
+  }
+
+  private hasEquivalentAssignmentScope(
+    grantedScopes: readonly string[],
+    requiredScope: string,
+  ): boolean {
+    if (grantedScopes.includes(requiredScope)) {
+      return true;
+    }
+    const equivalents: Readonly<Record<string, readonly string[]>> = {
+      view_summary: ['overview:read'],
+      'overview:read': ['view_summary'],
+      view_health_inputs: ['health_inputs:read'],
+      'health_inputs:read': ['view_health_inputs'],
+      view_risk_assessments: ['risk_assessments:read'],
+      'risk_assessments:read': ['view_risk_assessments'],
+      record_follow_up: ['follow_ups:write', 'follow_ups:read'],
+      'follow_ups:write': ['record_follow_up'],
+      'follow_ups:read': ['record_follow_up', 'follow_ups:write'],
+      create_referral: ['referrals:write'],
+      'referrals:write': ['create_referral'],
+      initiate_consultation: ['consultations:write'],
+      'consultations:write': ['initiate_consultation'],
+    };
+    const aliases = equivalents[requiredScope] ?? [];
+    return aliases.some((alias) => grantedScopes.includes(alias));
   }
 }

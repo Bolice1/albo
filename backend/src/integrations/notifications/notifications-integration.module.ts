@@ -1,17 +1,17 @@
 import { Module } from '@nestjs/common';
 import {
   NOTIFICATION_CHANNEL_ADAPTER,
-  SandboxExternalNotificationAdapter,
+  RealExternalNotificationAdapter,
 } from './notification-channel.adapter';
 
 @Module({
   providers: [
-    SandboxExternalNotificationAdapter,
+    RealExternalNotificationAdapter,
     {
       provide: NOTIFICATION_CHANNEL_ADAPTER,
-      useExisting: SandboxExternalNotificationAdapter,
+      useExisting: RealExternalNotificationAdapter,
     },
   ],
-  exports: [NOTIFICATION_CHANNEL_ADAPTER, SandboxExternalNotificationAdapter],
+  exports: [NOTIFICATION_CHANNEL_ADAPTER, RealExternalNotificationAdapter],
 })
 export class NotificationsIntegrationModule {}
