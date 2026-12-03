@@ -303,6 +303,37 @@ When making or resolving a decision:
   - Zero mock or hardcoded observation/delivery data exists in runtime application code; automated tests verify real HTTP, SMTP (`axllent/mailpit:v1.21.8`), S3 (`minio`), Redis/BullMQ, RS256 JWKS, and PostGIS protocols using 100% synthetic fixtures.
 - **Related documents:** [API_DOCUMENTATION.md](../02-architecture-and-engineering/API_DOCUMENTATION.md), [INTEGRATIONS.md](../02-architecture-and-engineering/INTEGRATIONS.md), [DATABASE_SCHEMA.md](../02-architecture-and-engineering/DATABASE_SCHEMA.md), [MODEL_DOCUMENTATION.md](../04-artificial-intelligence/MODEL_DOCUMENTATION.md), [DEPLOYMENT.md](../05-development-standards/DEPLOYMENT.md)
 
+### ADR-019 — Gated and later-phase frontend modules built behind runtime feature flags
+
+- **Status:** Proposed (frontend onboarding track)
+- **Date:** 2026-11-27
+- **Deciders / Owner:** Frontend track
+- **Context:** The team asked for a frontend covering every project feature. Check-ins, the assistant, consultations and the provider portal are gated (`ADR-017`, `OPEN-006`, `OPEN-009`, `OPEN-011`). Device connections and regional maps are "Later" (FR-010, Phase 2). `AGENTS.md` and `UI_UX.md` §5 forbid shipping these as committed scope before approval.
+- **Decision:**
+  1. All modules are built in `frontend/` but render only when their flag in `FeatureFlags` is on (`checkins`, `assistant`, `consultations`, `provider_portal`, `later_previews`). When a flag is off, the module shows a safe "not available yet" state and is hidden from navigation.
+  2. Matching `ADR-017`, the mock (development) data enables these flags so they can be tested on synthetic data. Settings → Feature previews can switch them off. That panel is hidden when `NEXT_PUBLIC_API_MODE=live`, where flags come from the backend.
+  3. Every gated screen shows a preview banner. Later-phase screens are read-only previews: no device is connected and no regional data is real.
+  4. The mock assistant is a Stage 1 template assistant (`AI_ASSISTANT.md` §9). A deterministic screener (`frontend/src/lib/api/mock-safety.ts`) checks crisis signals first and escalates conservatively. It refuses diagnosis, prescription, other-person and prompt-injection requests. In live mode, every safety decision is made by the backend and `ai-services/`. The client only renders the result.
+  5. Escalation cards use only synthetic placeholder contacts flagged `synthetic_verify_before_production` (`OPEN-006`).
+  6. Provider views show only active assignments and allowed scopes. Unknown and unassigned people return the same "not available" state, and follow-ups are append-only.
+- **Consequences:** Stakeholders can review complete journeys before approval. Enabling any module in production still requires its `OPEN-*` gate to be resolved and the backend flag to be turned on. The mock screener is not a substitute for the backend safety suites.
+- **Related documents:** [AI assistant](../04-artificial-intelligence/AI_ASSISTANT.md), [AI safety](../04-artificial-intelligence/AI_SAFETY.md), [UI/UX](../02-architecture-and-engineering/UI_UX.md) §5, [Access control](../03-security-and-privacy/ACCESS_CONTROL.md), [Requirements](../01-project-foundation/REQUIREMENTS.md) FR-010, FR-021–FR-025, FR-029–FR-034
+
+### ADR-020 — Frontend visual direction, auth adapter boundary, and mock-first citizen screens
+
+- **Status:** Proposed (frontend onboarding track, `ADR-016`)
+- **Date:** 2026-11-27
+- **Deciders / Owner:** Frontend track
+- **Context:** `frontend/` is being built before integration. The visual identity was an open design decision (`UI_UX.md` §21), and sign-in, onboarding and notification settings were first-release screens without an implementation.
+- **Decision:**
+  1. Adopt the provided Albo mark (`frontend/public/albo-mark.png`) and a lavender, card-based layout inspired by the Pillio healthcare reference. Medication and refill concepts from the reference are **not** adopted; layouts are mapped to Albo scope (inputs, indicators, referrals, find care).
+  2. Authentication goes through a client `AuthAdapter` (`frontend/src/lib/auth/auth.ts`). Pages never import an identity-provider SDK. Only a mock adapter exists until Supabase Auth integration (`ADR-011`). Sign-in errors and password-reset responses never reveal whether an account exists.
+  3. Onboarding (`/onboarding`) explains purpose, data use, AI limits and emergency boundaries (FR-002), then asks for consent with **nothing preselected**. Only `required` purposes block progress. Purposes for gated features are hidden while the feature flag is off.
+  4. Notification settings (`/settings/notifications`) use the backend `notification_preferences` contract. Email, SMS and push require `notifications_delivery` consent. In-app delivery does not.
+  5. The client password minimum (8 characters, a letter and a number) is provisional. The identity provider's policy is authoritative.
+- **Consequences:** Screens can be reviewed with synthetic data before integration. During integration, the mock adapter is replaced by a Supabase Auth adapter, and route protection plus an onboarding-completed signal must be added. Visual direction still needs design review before release.
+- **Related documents:** [UI/UX](../02-architecture-and-engineering/UI_UX.md) §5, §9, §21; [API documentation](../02-architecture-and-engineering/API_DOCUMENTATION.md) §8.1, §8.6; [Requirements](../01-project-foundation/REQUIREMENTS.md) FR-001–FR-005, FR-015
+
 ---
 
 ## 4. Remaining open decisions register (`OPEN-006` to `OPEN-012` — post-Slice 1 & pre-production gates)

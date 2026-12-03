@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 36" fill="none">
+  <defs>
+    <linearGradient id="alboSkyGrad" x1="4" y1="32" x2="36" y2="4" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0284c7" />
+      <stop offset="55%" stop-color="#0ea5e9" />
+      <stop offset="100%" stop-color="#38bdf8" />
+    </linearGradient>
+  </defs>
+  <path
+    d="M6.5 29.5C4.6 29.5 3.4 27.6 4.2 25.8L14.8 5.2C16.2 2.5 20.1 2.5 21.5 5.2L31.4 24.4C31.9 25.4 30.8 26.4 29.9 25.8C26.2 23.3 21.6 22.8 17.2 24.6C13.8 26.0 10.6 29.5 6.5 29.5ZM18.1 10.6L12.6 21.3C16.1 19.6 20.1 19.2 23.7 20.2L18.1 10.6Z"
+    fill="url(#alboSkyGrad)"
+  />
+  <circle cx="31.5" cy="29.5" r="4.2" fill="url(#alboSkyGrad)" />
+</svg>

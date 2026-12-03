@@ -12,6 +12,26 @@ Every significant change to requirements, APIs, database schemas, security/priva
 
 ---
 
+## [Unreleased — Frontend onboarding track (`frontend/`)]
+
+### 2026-11-27 — All feature modules (gated previews), notification inbox, and data rights
+
+- Added `/notifications` inbox, "mark all read", and a profile menu in the top bar.
+- Added data export and account deletion (30-day grace period, typed confirmation) to Settings (FR-006).
+- Added gated modules behind feature flags (`ADR-019`): wellbeing check-ins with deterministic escalation (`/check-ins`), template AI assistant with crisis screening and refusals (`/assistant`), consultations (`/consultations`), and the provider portal with scope-limited person overview and append-only follow-ups (`/provider`).
+- Added later-phase previews: device connections (`/devices`) and an aggregated regional health map with small-area suppression (`/regional-health`).
+- Added Settings → Feature previews (development only) to switch gated modules on and off.
+
+### 2026-11-27 — Auth screens, onboarding, notification settings, and brand mark
+
+- Added sign-in, sign-up and password-reset screens behind a mock `AuthAdapter` with non-revealing errors (FR-001, `ADR-020`).
+- Added `/onboarding`: purpose, data-use and AI explanation, consent choices with nothing preselected, and profile name (FR-002–FR-005).
+- Added `/settings/notifications`: channels, categories and quiet hours, with consent gating for external channels (FR-015).
+- Wired the Settings profile form to `PATCH /me/profile` (mock).
+- Adopted the Albo mark and Pillio-inspired visual direction (`ADR-020`).
+
+---
+
 ## [Unreleased — Production-Grade Backend & AI Hardening Complete (`backend/` + `ai-services/`)]
 
 **Implementation status:** All backend (`backend/`) and AI-service (`ai-services/`) domains, real HTTP/SMTP/webhook/S3 protocol adapters (zero runtime mock data), Stage-2 grounded LLM adapter, printable PDF/HTML/JSON reports, S3 subject-access exports & retention worker, OpenAPI 3.0 contracts, 7 pre-release AI safety evaluation suites, multi-stage non-root Docker packaging, and GitHub Actions CI are **implemented and passing** (`frontend/` deferred per `ADR-016`).

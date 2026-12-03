@@ -1,0 +1,290 @@
+@import "tailwindcss";
+
+/*
+ * Albo design tokens — clean sky-blue, ocean-blue, and crisp white theme.
+ * Final palette is an open design decision (UI_UX §21).
+ */
+@theme {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: #f2f8ff;
+  --color-canvas-deep: #e2f0ff;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f4f9ff;
+  --color-line: #dceaf9;
+  --color-ink: #0c1b2e;
+  --color-ink-soft: #3c526b;
+  --color-muted: #768ea8;
+
+  --color-accent-50: #f0f9ff;
+  --color-accent-100: #e0f2fe;
+  --color-accent-200: #bae6fd;
+  --color-accent-300: #7dd3fc;
+  --color-accent-400: #38bdf8;
+  --color-accent-500: #0ea5e9;
+  --color-accent-600: #0284c7;
+
+  /* Semantic risk/status colours — always paired with icon + text (NFR-011). */
+  --color-low: #15803d;
+  --color-low-bg: #e7f8ee;
+  --color-moderate: #b45309;
+  --color-moderate-bg: #fef3c7;
+  --color-high: #dc2626;
+  --color-high-bg: #fee2e2;
+  --color-neutral: #52677f;
+  --color-neutral-bg: #ebf2fa;
+
+  --radius-card: 1.25rem;
+  --radius-panel: 1.75rem;
+
+  --shadow-card: 0 1px 2px rgb(12 27 46 / 0.04), 0 10px 26px -14px rgb(14 165 233 / 0.22);
+  --shadow-pop: 0 22px 55px -16px rgb(2 132 199 / 0.28);
+}
+
+@layer base {
+  html {
+    background: var(--color-canvas);
+  }
+  body {
+    @apply text-ink antialiased;
+    background:
+      radial-gradient(1200px 600px at 12% -10%, #ffffff 0%, transparent 60%),
+      radial-gradient(900px 520px at 95% 5%, var(--color-accent-100) 0%, transparent 58%),
+      var(--color-canvas);
+    min-height: 100dvh;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent-500);
+    outline-offset: 2px;
+    border-radius: 0.5rem;
+  }
+}
+
+@utility hatched {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--color-line) 0 4px,
+    transparent 4px 8px
+  );
+}
+
+@utility glass {
+  background: rgb(255 255 255 / 0.82);
+  backdrop-filter: blur(16px);
+}
+
+@keyframes float-slow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes float-delayed {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(7px);
+  }
+}
+
+@keyframes beam-flow {
+  0% {
+    stroke-dashoffset: 480;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes beam-pulse {
+  0%,
+  100% {
+    opacity: 0.7;
+    transform: scaleX(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleX(1.07);
+  }
+}
+
+@keyframes blob-drift {
+  0%,
+  100% {
+    transform: translate3d(0px, 0px, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(26px, -18px, 0) scale(1.06);
+  }
+  66% {
+    transform: translate3d(-18px, 20px, 0) scale(0.95);
+  }
+}
+
+@keyframes blob-drift-reverse {
+  0%,
+  100% {
+    transform: translate3d(0px, 0px, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(-24px, 16px, 0) scale(0.96);
+  }
+  66% {
+    transform: translate3d(20px, -22px, 0) scale(1.07);
+  }
+}
+
+@keyframes particle-rise {
+  0% {
+    transform: translateY(24px) scale(0.7);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translateY(-75px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes panel-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+}
+
+@keyframes bar-breathe {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.82);
+  }
+}
+
+@keyframes marquee-scroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes progress-fill {
+  0% {
+    transform: scaleY(0);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes rim-flow {
+  0% {
+    stroke-dashoffset: 1200;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes hotspot-pulse {
+  0%,
+  100% {
+    opacity: 0.75;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+@utility animate-float-slow {
+  animation: float-slow 6s ease-in-out infinite;
+}
+
+@utility animate-float-delayed {
+  animation: float-delayed 7.5s ease-in-out infinite;
+}
+
+@utility animate-beam-flow {
+  animation: beam-flow 3.6s linear infinite;
+}
+
+@utility animate-beam-flow-slow {
+  animation: beam-flow 5.4s linear infinite;
+}
+
+@utility animate-beam-pulse {
+  transform-origin: center top;
+  animation: beam-pulse 4.5s ease-in-out infinite;
+}
+
+@utility animate-blob-drift {
+  animation: blob-drift 14s ease-in-out infinite;
+}
+
+@utility animate-blob-drift-reverse {
+  animation: blob-drift-reverse 17s ease-in-out infinite;
+}
+
+@utility animate-particle-rise {
+  animation: particle-rise 5.5s ease-in-out infinite;
+}
+
+@utility animate-panel-enter {
+  animation: panel-enter 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@utility animate-bar-breathe {
+  transform-origin: bottom;
+  animation: bar-breathe 3.8s ease-in-out infinite;
+}
+
+@utility animate-marquee {
+  animation: marquee-scroll 26s linear infinite;
+}
+
+@utility animate-progress-fill {
+  transform-origin: top;
+  animation: progress-fill 5.5s linear forwards;
+}
+
+@utility animate-rim-flow {
+  animation: rim-flow 3.2s linear infinite;
+}
+
+@utility animate-rim-flow-slow {
+  animation: rim-flow 4.8s linear infinite;
+}
+
+@utility animate-hotspot-pulse {
+  animation: hotspot-pulse 3.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
