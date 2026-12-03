@@ -2,6 +2,8 @@
 
 import { PageHeader, Skeleton, StateBlock } from "@/components/domain";
 import { FormAlert } from "@/components/auth/password-input";
+import { InlineAlert } from "@/components/ui/alert";
+import { useToast } from "@/components/ui/toast";
 import { Button, ButtonLink, Card, CardHeader, Field, inputClass } from "@/components/ui/primitives";
 import { ApiRequestError } from "@/lib/api/client";
 import { useConsents, useFeatures, useNotificationPreferences, useUpdateNotificationPreferences } from "@/lib/api/hooks";
@@ -33,6 +35,7 @@ export default function NotificationSettingsPage() {
   const { data: consents } = useConsents();
   const { data: features } = useFeatures();
   const save = useUpdateNotificationPreferences();
+  const { notify } = useToast();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [quietOn, setQuietOn] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -62,8 +65,18 @@ export default function NotificationSettingsPage() {
     try {
       await save.mutateAsync(payload);
       setSaved(true);
-    } catch {
+      notify({
+        tone: "success",
+        title: "Notification settings saved",
+        description: "Changes apply to new notifications from now on.",
+      });
+    } catch (err) {
       setSaved(false);
+      notify({
+        tone: "error",
+        title: "Couldn't save settings",
+        description: err instanceof ApiRequestError ? err.message : "Please try again.",
+      });
     }
   }
 
@@ -83,13 +96,14 @@ export default function NotificationSettingsPage() {
       {draft && (
         <form onSubmit={onSubmit} className="space-y-5">
           {!deliveryConsent && (
-            <div role="status" className="flex flex-wrap items-start gap-3 rounded-2xl border border-moderate/20 bg-moderate-bg px-4 py-3 text-sm">
-              <ShieldAlert className="mt-0.5 size-4 shrink-0 text-moderate" aria-hidden />
-              <p className="flex-1">
-                Email, SMS and push need your <span className="font-medium">“Send me notifications”</span> consent. In-app notifications still work without it.
-              </p>
-              <ButtonLink href="/settings/consent" variant="secondary" size="sm">Manage consent</ButtonLink>
-            </div>
+            <InlineAlert
+              tone="info"
+              icon={<ShieldAlert />}
+              title="External channels need consent"
+              action={<ButtonLink href="/settings/consent" variant="secondary" size="sm">Manage consent</ButtonLink>}
+            >
+              Email, SMS and push need your <span className="font-medium text-ink">“Send me notifications”</span> consent. In-app notifications still work without it.
+            </InlineAlert>
           )}
 
           <div className="grid gap-5 lg:grid-cols-2">

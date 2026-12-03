@@ -3,6 +3,7 @@
 import { FreshnessTag, PageHeader, Skeleton, StateBlock, StatCard } from "@/components/domain";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, Field, Progress, Segmented, inputClass } from "@/components/ui/primitives";
+import { useToast } from "@/components/ui/toast";
 import { useHealthInputs, useRiskAssessments, useSaveHealthInput } from "@/lib/api/hooks";
 import type { HealthInput } from "@/lib/api/types";
 import { formatDate, freshness, relativeTime } from "@/lib/format";
@@ -184,6 +185,7 @@ function InputDialog({ state, onClose }: { state: { fieldCode?: string; correct?
 
 function InputForm({ state, onDone }: { state: { fieldCode?: string; correct?: HealthInput }; onDone: () => void }) {
   const save = useSaveHealthInput();
+  const { notify } = useToast();
   const [code, setCode] = useState(state.correct?.field_code ?? state.fieldCode ?? PRIMARY_FIELD_CODES[0]);
   const [value, setValue] = useState(state.correct ? String(state.correct.value) : "");
   const [error, setError] = useState<string | null>(null);
@@ -204,7 +206,23 @@ function InputForm({ state, onDone }: { state: { fieldCode?: string; correct?: H
           observed_at: new Date().toISOString(),
         },
       },
-      { onSuccess: onDone },
+      {
+        onSuccess: () => {
+          notify({
+            tone: "success",
+            title: state.correct ? "Health input updated" : "Health input saved",
+            description: `${meta.label} recorded.`,
+          });
+          onDone();
+        },
+        onError: (e) => {
+          notify({
+            tone: "error",
+            title: "Couldn't save health input",
+            description: e.message,
+          });
+        },
+      },
     );
   };
 

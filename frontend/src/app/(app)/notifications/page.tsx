@@ -2,6 +2,7 @@
 
 import { PageHeader, Skeleton, StateBlock } from "@/components/domain";
 import { Button, ButtonLink, Card, Segmented } from "@/components/ui/primitives";
+import { useToast } from "@/components/ui/toast";
 import { useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications } from "@/lib/api/hooks";
 import type { NotificationItem } from "@/lib/api/types";
 import { cn, relativeTime } from "@/lib/format";
@@ -10,7 +11,7 @@ import { useState } from "react";
 
 const CATEGORY: Record<NotificationItem["category"], { label: string; icon: React.ReactNode; className: string }> = {
   safety: { label: "Safety", icon: <ShieldAlert />, className: "bg-high-bg text-high" },
-  reminder: { label: "Reminder", icon: <Bell />, className: "bg-moderate-bg text-moderate" },
+  reminder: { label: "Reminder", icon: <Bell />, className: "bg-accent-50 text-accent-600" },
   report: { label: "Report", icon: <FileText />, className: "bg-accent-100 text-accent-600" },
   system: { label: "Update", icon: <Info />, className: "bg-neutral-bg text-neutral" },
 };
@@ -19,6 +20,7 @@ export default function NotificationsPage() {
   const { data, isLoading, isError } = useNotifications();
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllNotificationsRead();
+  const { notify } = useToast();
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const unread = data?.filter((n) => !n.read_at) ?? [];
   const shown = filter === "unread" ? unread : (data ?? []);
@@ -31,7 +33,14 @@ export default function NotificationsPage() {
         action={
           <div className="flex gap-2">
             <ButtonLink href="/settings/notifications" variant="secondary"><Settings /> Preferences</ButtonLink>
-            <Button onClick={() => markAll.mutate()} disabled={!unread.length || markAll.isPending}>
+            <Button
+              onClick={() =>
+                markAll.mutate(undefined, {
+                  onSuccess: () => notify({ tone: "success", title: "All notifications marked as read" }),
+                })
+              }
+              disabled={!unread.length || markAll.isPending}
+            >
               <CheckCheck /> Mark all read
             </Button>
           </div>

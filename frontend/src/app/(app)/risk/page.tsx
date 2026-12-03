@@ -1,7 +1,9 @@
 "use client";
 
 import { NotDiagnosisNotice, PageHeader, RiskLevelBadge, RiskLevelIcon, Skeleton, StateBlock } from "@/components/domain";
+import { InlineAlert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/primitives";
+import { useToast } from "@/components/ui/toast";
 import { useRequestRiskAssessment, useRiskAssessments } from "@/lib/api/hooks";
 import { formatDateTime, formatUseCaseLabel } from "@/lib/format";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
@@ -10,6 +12,24 @@ import Link from "next/link";
 export default function RiskListPage() {
   const { data, isLoading, isError } = useRiskAssessments();
   const recalc = useRequestRiskAssessment();
+  const { notify } = useToast();
+
+  function onRecalculate() {
+    recalc.mutate(undefined, {
+      onSuccess: () =>
+        notify({
+          tone: "success",
+          title: "Indicator updated",
+          description: "Your latest preventive indicator has been calculated.",
+        }),
+      onError: (err) =>
+        notify({
+          tone: "error",
+          title: "Recalculation failed",
+          description: err.message,
+        }),
+    });
+  }
 
   return (
     <div className="space-y-5">
@@ -17,14 +37,16 @@ export default function RiskListPage() {
         title="Risk indicators"
         description="Explainable preventive indicators calculated from your consented inputs."
         action={
-          <Button onClick={() => recalc.mutate()} disabled={recalc.isPending}>
+          <Button onClick={onRecalculate} disabled={recalc.isPending}>
             <RefreshCw className={recalc.isPending ? "animate-spin" : undefined} />
             {recalc.isPending ? "Calculating…" : "Recalculate"}
           </Button>
         }
       />
       {recalc.isError && (
-        <p role="alert" className="rounded-xl bg-high-bg px-4 py-3 text-sm text-high">{recalc.error.message}</p>
+        <InlineAlert tone="error" title="Couldn't recalculate indicator">
+          {recalc.error.message}
+        </InlineAlert>
       )}
       <NotDiagnosisNotice />
 

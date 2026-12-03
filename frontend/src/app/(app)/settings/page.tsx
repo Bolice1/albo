@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/domain";
 import { DataRightsCard } from "@/components/domain/data-rights";
 import { FeaturePreviewsCard } from "@/components/domain/feature-previews";
 import { Button, ButtonLink, Card, CardHeader, Field, inputClass } from "@/components/ui/primitives";
+import { useToast } from "@/components/ui/toast";
 import { useMe, useUpdateProfile } from "@/lib/api/hooks";
 import { useState } from "react";
 import { Bell, ShieldCheck, User } from "lucide-react";
@@ -11,6 +12,7 @@ import { Bell, ShieldCheck, User } from "lucide-react";
 export default function SettingsPage() {
   const { data: me } = useMe();
   const updateProfile = useUpdateProfile();
+  const { notify } = useToast();
   const [status, setStatus] = useState<string | null>(null);
 
   async function onSaveProfile(e: React.FormEvent<HTMLFormElement>) {
@@ -20,8 +22,11 @@ export default function SettingsPage() {
     try {
       await updateProfile.mutateAsync({ display_name: name });
       setStatus("Saved.");
+      notify({ tone: "success", title: "Profile updated", description: "Your display name has been saved." });
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "We couldn't save your profile.");
+      const msg = err instanceof Error ? err.message : "We couldn't save your profile.";
+      setStatus(msg);
+      notify({ tone: "error", title: "Couldn't save profile", description: msg });
     }
   }
 

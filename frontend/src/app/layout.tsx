@@ -7,7 +7,7 @@ const jakarta = Plus_Jakarta_Sans({ variable: "--font-jakarta", subsets: ["latin
 
 export const metadata: Metadata = {
   title: { default: "Albo", template: "%s · Albo" },
-  icons: { icon: "/albo-mark.png" },
+  icons: { icon: "/albo-mark.svg" },
   description: "Albo — preventive health information, explainable indicators, and access to care.",
 };
 

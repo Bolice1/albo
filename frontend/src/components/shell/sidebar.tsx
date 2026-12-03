@@ -24,10 +24,9 @@ import {
   Users,
   Watch,
 } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 type Icon = React.ComponentType<{ className?: string }>;
 
@@ -104,11 +103,44 @@ const FOOT_NAV: NavEntry[] = [
   { href: "/support", label: "Support", icon: LifeBuoy },
 ];
 
+export function AlboMark({ className }: { className?: string }) {
+  const gradId = useId();
+  return (
+    <svg
+      viewBox="0 0 40 36"
+      fill="none"
+      aria-hidden
+      className={cn("h-7 w-auto", className)}
+    >
+      <defs>
+        <linearGradient id={gradId} x1="4" y1="32" x2="36" y2="4" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#0284c7" />
+          <stop offset="55%" stopColor="#0ea5e9" />
+          <stop offset="100%" stopColor="#38bdf8" />
+        </linearGradient>
+      </defs>
+      {/* Iconic Albo swoosh "A" with transparent background */}
+      <path
+        d="M6.5 29.5C4.6 29.5 3.4 27.6 4.2 25.8L14.8 5.2C16.2 2.5 20.1 2.5 21.5 5.2L31.4 24.4C31.9 25.4 30.8 26.4 29.9 25.8C26.2 23.3 21.6 22.8 17.2 24.6C13.8 26.0 10.6 29.5 6.5 29.5ZM18.1 10.6L12.6 21.3C16.1 19.6 20.1 19.2 23.7 20.2L18.1 10.6Z"
+        fill={`url(#${gradId})`}
+      />
+      {/* Signature Albo dot */}
+      <circle cx="31.5" cy="29.5" r="4.2" fill={`url(#${gradId})`} />
+    </svg>
+  );
+}
+
 export function Logo({ className, href = "/dashboard" }: { className?: string; href?: string }) {
   return (
-    <Link href={href} className={cn("flex items-center gap-2 text-lg font-bold tracking-tight", className)}>
-      <Image src="/albo-mark.png" alt="" width={342} height={226} priority className="h-7 w-auto" />
-      Albo
+    <Link
+      href={href}
+      className={cn(
+        "group inline-flex items-center gap-2.5 text-lg font-bold tracking-tight text-ink",
+        className,
+      )}
+    >
+      <AlboMark className="transition-transform duration-300 group-hover:scale-105" />
+      <span>Albo</span>
     </Link>
   );
 }

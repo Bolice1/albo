@@ -240,7 +240,7 @@ function Message({ turn, latestAssessmentId }: { turn: AssistantTurn; latestAsse
         <Bot className="size-4" />
       </span>
       <div className="max-w-[85%]">
-        <div className={cn("rounded-2xl rounded-tl-md px-4 py-3 text-sm", turn.response_type === "refusal" ? "bg-moderate-bg" : "bg-surface-muted")}>
+        <div className={cn("rounded-2xl rounded-tl-md px-4 py-3 text-sm", turn.response_type === "refusal" ? "border border-accent-200/80 bg-surface shadow-[var(--shadow-card)]" : "bg-surface-muted")}>
           <p className="whitespace-pre-wrap">{turn.text}</p>
           {turn.rule_model_version && (
             <p className="mt-2 text-[11px] text-muted">Based on your indicator · {turn.rule_model_version}</p>

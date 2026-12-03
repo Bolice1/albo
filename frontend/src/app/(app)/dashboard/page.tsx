@@ -7,6 +7,7 @@ import {
   SourceLine,
   StateBlock,
 } from "@/components/domain";
+import { InlineAlert } from "@/components/ui/alert";
 import { ButtonLink, Card, CardHeader, Progress } from "@/components/ui/primitives";
 import {
   useActivity,
@@ -39,7 +40,10 @@ import { useMemo, useState } from "react";
 export default function DashboardPage() {
   const { data: me } = useMe();
   const { data: notifications } = useNotifications();
-  const actionNotice = notifications?.find((n) => !n.read_at && (n.category === "safety" || n.category === "reminder"));
+  const [dismissedNoticeId, setDismissedNoticeId] = useState<string | null>(null);
+  const actionNotice = notifications?.find(
+    (n) => !n.read_at && (n.category === "safety" || n.category === "reminder") && n.id !== dismissedNoticeId,
+  );
 
   return (
     <div className="space-y-5">
@@ -53,16 +57,19 @@ export default function DashboardPage() {
       </div>
 
       {actionNotice && (
-        <div role="status" className="flex items-start gap-3 rounded-2xl border border-moderate/20 bg-moderate-bg px-4 py-3 text-sm">
-          <BellRing className="mt-0.5 size-4 shrink-0 text-moderate" aria-hidden />
-          <div className="flex-1">
-            <p className="font-medium">{actionNotice.title}</p>
-            <p className="text-ink-soft">{actionNotice.body}</p>
-          </div>
-          <Link href="/health-inputs" className="shrink-0 font-medium text-ink underline-offset-4 hover:underline">
-            Update
-          </Link>
-        </div>
+        <InlineAlert
+          tone={actionNotice.category === "safety" ? "error" : "info"}
+          icon={<BellRing />}
+          title={actionNotice.title}
+          action={
+            <ButtonLink href="/health-inputs" variant="secondary" size="sm">
+              Update
+            </ButtonLink>
+          }
+          onDismiss={() => setDismissedNoticeId(actionNotice.id)}
+        >
+          {actionNotice.body}
+        </InlineAlert>
       )}
 
       <div className="grid gap-5 lg:grid-cols-3">
