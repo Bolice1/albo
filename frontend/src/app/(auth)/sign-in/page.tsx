@@ -1,24 +1,29 @@
 "use client";
 
-import { FormAlert, PasswordInput } from "@/components/auth/password-input";
-import { Field, inputClass } from "@/components/ui/primitives";
+import { FormAlert } from "@/components/auth/password-input";
 import { useToast } from "@/components/ui/toast";
+import { api } from "@/lib/api/client";
+import { qk } from "@/lib/api/hooks";
 import { auth, AuthError, validateEmail } from "@/lib/auth/auth";
 import { cn } from "@/lib/format";
-import { Mail, Sparkles } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, CheckCircle2, Eye, EyeOff, Lock, Mail, Shield, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 export default function SignInPage() {
   const router = useRouter();
+  const qc = useQueryClient();
   const { notify } = useToast();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [remember, setRemember] = useState(false);
+  const [showPass, setShowPass] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  const emailValid = email.trim().length > 0 && validateEmail(email) === null;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -33,112 +38,143 @@ export default function SignInPage() {
     setPending(true);
     try {
       await auth.signIn(email, password);
-      notify({ tone: "success", title: "Welcome back", description: "Signed in to your Albo workspace." });
-      router.push("/dashboard");
+      const me = await api.getMe();
+      qc.setQueryData(qk.me, me);
+      const isAdmin = me.roles.includes("platform_admin");
+      notify({
+        tone: "success",
+        title: isAdmin ? "Signed in to Admin Portal" : "Welcome back",
+        description: isAdmin
+          ? "Platform configuration and governance workspace."
+          : "Signed in to your Albo workspace.",
+      });
+      router.push(isAdmin ? "/admin" : "/dashboard");
     } catch (err) {
       setFormError(err instanceof AuthError ? err.message : "We couldn't sign you in right now. Please try again shortly.");
       setPending(false);
     }
   }
 
-  function fillDemo() {
-    setEmail("demo@albo.example");
-    setPassword("demo-pass-123");
+  function fillDemo(role: "citizen" | "admin") {
+    if (role === "admin") {
+      setEmail("admin@albo.example");
+      setPassword("admin-pass-123");
+    } else {
+      setEmail("demo@albo.example");
+      setPassword("demo-pass-123");
+    }
     setEmailError(null);
     setFormError(null);
   }
 
   return (
-    <div className="w-full">
-      <h1 className="text-center text-3xl font-semibold tracking-tight text-ink">Log In</h1>
+    <div>
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-4xl font-bold tracking-tight text-ink">Sign In</h1>
+          <p className="mt-2 text-sm text-muted">Access your preventive indicators and care tools.</p>
+        </div>
+        <svg viewBox="0 0 42 42" fill="none" className="mt-1 size-9 text-ink-soft/70" aria-hidden>
+          <path d="M34 8 C20 10, 12 20, 11 33 M11 33 L6 26 M11 33 L18 28" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </div>
 
-      {/* Soft-tinted centered card matching Kapa99 */}
-      <form
-        className="mt-6 space-y-4 rounded-2xl border border-[#dce8f8] bg-[#eaf3fb]/90 p-6 shadow-[0_8px_28px_-14px_rgba(37,65,130,0.18)] sm:p-7"
-        onSubmit={onSubmit}
-        noValidate
-      >
+      <form className="mt-9 space-y-6" onSubmit={onSubmit} noValidate>
         {formError && <FormAlert>{formError}</FormAlert>}
 
-        <Field id="email" label="Email address" error={emailError}>
-          <div className="relative">
-            <Mail
-              className="pointer-events-none absolute inset-y-0 left-3.5 my-auto size-4 text-muted"
-              aria-hidden
-            />
+        {/* Minimalist underline Email field */}
+        <div>
+          <label htmlFor="email" className="sr-only">Email address</label>
+          <div className="relative flex items-center border-b border-line pb-2.5 transition-colors focus-within:border-sky-500">
+            <Mail className="mr-3 size-4 shrink-0 text-muted" aria-hidden />
             <input
               id="email"
               type="email"
               autoComplete="email"
-              placeholder="you@example.com"
-              className={cn(inputClass, "border-[#cfe0f4] bg-white pl-10 focus:border-[#4b7bec] focus:ring-[#4b7bec]/15")}
+              placeholder="Email address"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (emailError) setEmailError(null);
+              }}
               aria-invalid={!!emailError}
               aria-describedby={emailError ? "email-error" : undefined}
+              className="w-full bg-transparent text-sm text-ink placeholder:text-muted/80 focus:outline-none"
             />
+            {emailValid && <CheckCircle2 className="ml-2 size-4 shrink-0 text-low" aria-hidden />}
           </div>
-        </Field>
-
-        <Field id="password" label="Password">
-          <PasswordInput
-            id="password"
-            autoComplete="current-password"
-            placeholder="Enter your password"
-            className="border-[#cfe0f4] bg-white focus:border-[#4b7bec] focus:ring-[#4b7bec]/15"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </Field>
-
-        <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-soft select-none">
-          <input
-            type="checkbox"
-            checked={remember}
-            onChange={(e) => setRemember(e.target.checked)}
-            className="size-4 rounded border-[#b9cde8] accent-[#2e4d9a]"
-          />
-          Remember me
-        </label>
-
-        <button
-          type="submit"
-          disabled={pending}
-          className="h-11 w-full rounded-xl bg-sky-500 px-4 text-sm font-semibold text-white shadow-[0_10px_24px_-6px_rgba(14,165,233,0.55)] transition-colors hover:bg-sky-600 disabled:pointer-events-none disabled:opacity-50"
-        >
-          {pending ? "Logging in…" : "Login"}
-        </button>
-      </form>
-
-      {/* Centered links below the card */}
-      <div className="mt-5 space-y-2 text-center text-sm">
-        <p>
-          <Link href="/forgot-password" className="font-medium text-[#2b7de9] hover:underline">
-            Forgot your password?
-          </Link>
-        </p>
-        <p className="text-ink-soft">
-          Don&apos;t have an account yet?{" "}
-          <Link href="/sign-up" className="font-medium text-[#2b7de9] hover:underline">
-            Sign up
-          </Link>
-        </p>
-      </div>
-
-      {/* Compact synthetic demo helper */}
-      <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-line bg-white/90 px-3.5 py-2.5 text-xs text-ink-soft">
-        <div className="min-w-0">
-          <p className="font-medium text-ink">Synthetic demo account</p>
-          <p className="truncate text-[11px] text-muted">demo@albo.example · demo-pass-123</p>
+          {emailError && (
+            <p id="email-error" role="alert" className="mt-1.5 text-xs text-high">
+              {emailError}
+            </p>
+          )}
         </div>
-        <button
-          type="button"
-          onClick={fillDemo}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-50 px-3 py-1 text-[11px] font-medium text-[#2e4d9a] transition-colors hover:bg-accent-100"
-        >
-          <Sparkles className="size-3" aria-hidden /> Fill
-        </button>
-      </div>
+
+        {/* Minimalist underline Password field */}
+        <div>
+          <label htmlFor="password" className="sr-only">Password</label>
+          <div className="relative flex items-center border-b border-line pb-2.5 transition-colors focus-within:border-sky-500">
+            <Lock className="mr-3 size-4 shrink-0 text-muted" aria-hidden />
+            <input
+              id="password"
+              type={showPass ? "text" : "password"}
+              autoComplete="current-password"
+              placeholder="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full bg-transparent text-sm text-ink placeholder:text-muted/80 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPass((v) => !v)}
+              aria-label={showPass ? "Hide password" : "Show password"}
+              className="ml-2 text-muted hover:text-ink"
+            >
+              {showPass ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+            </button>
+          </div>
+          <div className="mt-2 flex justify-end">
+            <Link href="/forgot-password" className="text-xs font-medium text-sky-600 hover:underline">
+              Forgot password?
+            </Link>
+          </div>
+        </div>
+
+        {/* Signature pill CTA button with circular arrow */}
+        <div className="flex flex-wrap items-center gap-4 pt-2">
+          <button
+            type="submit"
+            disabled={pending}
+            className={cn(
+              "inline-flex h-12 min-w-[175px] items-center justify-between gap-4 rounded-full bg-sky-500 pr-2 pl-6 text-sm font-semibold text-white shadow-[0_14px_30px_-8px_rgba(14,165,233,0.65)] transition-all hover:-translate-y-0.5 hover:bg-sky-600 disabled:pointer-events-none disabled:opacity-50",
+            )}
+          >
+            <span>{pending ? "Signing in…" : "Sign In"}</span>
+            <span className="grid size-8 place-items-center rounded-full bg-white/20">
+              <ArrowRight className="size-4" aria-hidden />
+            </span>
+          </button>
+
+          {/* Compact synthetic demo autofill */}
+          <div className="flex items-center gap-1.5 text-xs text-muted">
+            <span>Demo:</span>
+            <button
+              type="button"
+              onClick={() => fillDemo("citizen")}
+              className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-3 py-1.5 font-medium text-sky-600 transition-colors hover:bg-sky-100"
+            >
+              <Sparkles className="size-3" aria-hidden /> Citizen
+            </button>
+            <button
+              type="button"
+              onClick={() => fillDemo("admin")}
+              className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-3 py-1.5 font-medium text-ink transition-colors hover:bg-sky-100"
+            >
+              <Shield className="size-3" aria-hidden /> Admin
+            </button>
+          </div>
+        </div>
+      </form>
     </div>
   );
 }

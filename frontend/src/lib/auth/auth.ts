@@ -11,6 +11,8 @@
  *  - Credentials are never logged, persisted, or sent anywhere by the mock.
  */
 
+import { setMockPersona } from "@/lib/api/client";
+
 export type AuthErrorCode = "INVALID_CREDENTIALS" | "VALIDATION_ERROR" | "UNAVAILABLE";
 
 export class AuthError extends Error {
@@ -56,19 +58,25 @@ export function validateNewPassword(password: string): string | null {
 }
 
 /**
- * Mock adapter for UI development. Accepts the synthetic demo account
- * (`demo@albo.example` / `demo-pass-123`) and any account created this session.
+ * Mock adapter for UI development. Accepts the synthetic citizen account
+ * (`demo@albo.example` / `demo-pass-123`), the synthetic platform admin account
+ * (`admin@albo.example` / `admin-pass-123`), and any citizen account created this session.
  */
 export function createMockAuth(delayMs = 300): AuthAdapter {
   const wait = () => new Promise((r) => setTimeout(r, delayMs));
-  const accounts = new Map<string, string>([["demo@albo.example", "demo-pass-123"]]);
+  const accounts = new Map<string, string>([
+    ["demo@albo.example", "demo-pass-123"],
+    ["admin@albo.example", "admin-pass-123"],
+  ]);
 
   return {
     async signIn(email, password) {
       await wait();
-      if (accounts.get(email.trim().toLowerCase()) !== password) {
+      const key = email.trim().toLowerCase();
+      if (accounts.get(key) !== password) {
         throw new AuthError("INVALID_CREDENTIALS", GENERIC_SIGN_IN_ERROR);
       }
+      setMockPersona(key === "admin@albo.example" ? "platform_admin" : "citizen");
     },
     async signUp({ email, password }) {
       await wait();
@@ -78,12 +86,14 @@ export function createMockAuth(delayMs = 300): AuthAdapter {
       // Do not reveal an existing account: behave identically either way.
       const key = email.trim().toLowerCase();
       if (!accounts.has(key)) accounts.set(key, password);
+      setMockPersona("citizen");
     },
     async requestPasswordReset() {
       await wait();
     },
     async signOut() {
       await wait();
+      setMockPersona("citizen");
     },
   };
 }

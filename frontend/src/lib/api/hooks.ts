@@ -2,7 +2,17 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type NewHealthInput, type NewReferral } from "./client";
-import type { FeatureFlags, NewCheckIn, NewFollowUp, NotificationPreferences, ProfileUpdate } from "./types";
+import type {
+  AccountStatus,
+  AdminOrganization,
+  AdminProviderAssignment,
+  AppRole,
+  FeatureFlags,
+  NewCheckIn,
+  NewFollowUp,
+  NotificationPreferences,
+  ProfileUpdate,
+} from "./types";
 
 export const qk = {
   me: ["me"] as const,
@@ -11,6 +21,7 @@ export const qk = {
   risk: ["risk-assessments"] as const,
   riskOne: (id: string) => ["risk-assessments", id] as const,
   facilities: (q: string, service: string) => ["facilities", { q, service }] as const,
+  providers: (q: string) => ["providers", { q }] as const,
   referrals: ["referrals"] as const,
   notifications: ["notifications"] as const,
   trends: ["trends"] as const,
@@ -28,6 +39,11 @@ export const qk = {
   citizen: (id: string) => ["provider", "citizen", id] as const,
   devices: ["device-sources"] as const,
   regional: ["regional-indicators"] as const,
+  adminAccounts: ["admin", "accounts"] as const,
+  adminOrganizations: ["admin", "organizations"] as const,
+  adminAssignments: ["admin", "assignments"] as const,
+  adminRuleVersions: ["admin", "rule-versions"] as const,
+  adminAuditEvents: ["admin", "audit-events"] as const,
 };
 
 export const useMe = () => useQuery({ queryKey: qk.me, queryFn: api.getMe });
@@ -217,3 +233,132 @@ export function useCreateFollowUp(citizenId: string) {
 
 export const useDeviceSources = () => useQuery({ queryKey: qk.devices, queryFn: api.listDeviceSources });
 export const useRegionalIndicators = () => useQuery({ queryKey: qk.regional, queryFn: api.listRegionalIndicators });
+export const useProviders = (q = "") =>
+  useQuery({ queryKey: qk.providers(q), queryFn: () => api.listProviders({ q }) });
+
+export function useGrantReportAccess() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      reportId,
+      grantee_name,
+      grantee_role,
+    }: {
+      reportId: string;
+      grantee_name: string;
+      grantee_role: "provider" | "community_health_worker";
+    }) => api.grantReportAccess(reportId, { grantee_name, grantee_role }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.reports }),
+  });
+}
+
+export function useRevokeReportAccess() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ reportId, accessId }: { reportId: string; accessId: string }) =>
+      api.revokeReportAccess(reportId, accessId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.reports }),
+  });
+}
+
+export function useCancelAccountDeletion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (requestId: string) => api.cancelAccountDeletion(requestId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.me }),
+  });
+}
+
+/* ---------------------------- Platform Admin hooks ------------------------- */
+
+export const useAdminAccounts = () => useQuery({ queryKey: qk.adminAccounts, queryFn: api.adminListAccounts });
+export const useAdminOrganizations = () => useQuery({ queryKey: qk.adminOrganizations, queryFn: api.adminListOrganizations });
+export const useAdminAssignments = () => useQuery({ queryKey: qk.adminAssignments, queryFn: api.adminListAssignments });
+export const useAdminRuleVersions = () => useQuery({ queryKey: qk.adminRuleVersions, queryFn: api.adminListRuleVersions });
+export const useAdminAuditEvents = () => useQuery({ queryKey: qk.adminAuditEvents, queryFn: api.adminListAuditEvents });
+
+export function useAdminUpdateAccountStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ accountId, status }: { accountId: string; status: AccountStatus }) =>
+      api.adminUpdateAccountStatus(accountId, status),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.adminAccounts });
+      qc.invalidateQueries({ queryKey: qk.adminAuditEvents });
+    },
+  });
+}
+
+export function useAdminAssignRole() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ accountId, roleCode }: { accountId: string; roleCode: AppRole }) =>
+      api.adminAssignRole(accountId, roleCode),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.adminAccounts });
+      qc.invalidateQueries({ queryKey: qk.adminAuditEvents });
+    },
+  });
+}
+
+export function useAdminRevokeRole() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ accountId, roleCode }: { accountId: string; roleCode: AppRole }) =>
+      api.adminRevokeRole(accountId, roleCode),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.adminAccounts });
+      qc.invalidateQueries({ queryKey: qk.adminAuditEvents });
+    },
+  });
+}
+
+export function useAdminCreateOrganization() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { name: string; type: AdminOrganization["type"]; administrative_area: string }) =>
+      api.adminCreateOrganization(input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.adminOrganizations });
+      qc.invalidateQueries({ queryKey: qk.adminAuditEvents });
+    },
+  });
+}
+
+export function useAdminCreateAssignment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      provider_name: string;
+      citizen_handle: string;
+      organization_name: string;
+      allowed_scopes: AdminProviderAssignment["allowed_scopes"];
+    }) => api.adminCreateAssignment(input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.adminAssignments });
+      qc.invalidateQueries({ queryKey: qk.adminAuditEvents });
+    },
+  });
+}
+
+export function useAdminEndAssignment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (assignmentId: string) => api.adminEndAssignment(assignmentId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.adminAssignments });
+      qc.invalidateQueries({ queryKey: qk.adminAuditEvents });
+    },
+  });
+}
+
+export function useAdminTriggerEnvironmentIngest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.adminTriggerEnvironmentIngest(),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.environment });
+      qc.invalidateQueries({ queryKey: qk.adminAuditEvents });
+    },
+  });
+}

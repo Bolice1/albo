@@ -12,7 +12,14 @@
 import { ASSISTANT_DISCLAIMER, CHECK_IN_DISCLAIMER, CONSULTATION_NOTICE, createMockDb, type MockDb } from "./mock-data";
 import { buildCrisisCard, screenCheckIn, screenMessage } from "./mock-safety";
 import type {
+  AccountStatus,
   ActivityEvent,
+  AdminAccount,
+  AdminAuditEvent,
+  AdminOrganization,
+  AdminProviderAssignment,
+  AdminRuleVersion,
+  AppRole,
   ConsentPurpose,
   ConsentRecord,
   AssignedCitizen,
@@ -24,7 +31,10 @@ import type {
   NewFollowUp,
   ProviderCitizenOverview,
   ProviderFollowUp,
+  PublicProvider,
   RegionalIndicator,
+  ReportAccessGrant,
+  ReportFormat,
   WellbeingCheckIn,
   DataExport,
   AccountDeletionRequest,
@@ -65,6 +75,7 @@ export interface AlboApi {
   getRiskAssessment(id: string): Promise<RiskAssessment>;
   requestRiskAssessment(): Promise<RiskAssessment>;
   listFacilities(query?: { q?: string; service?: string }): Promise<Facility[]>;
+  listProviders(query?: { q?: string }): Promise<PublicProvider[]>;
   listReferrals(): Promise<Referral[]>;
   createReferral(input: NewReferral): Promise<Referral>;
   listNotifications(): Promise<NotificationItem[]>;
@@ -72,7 +83,9 @@ export interface AlboApi {
   getTrends(): Promise<TrendSeries[]>;
   getEnvironment(): Promise<EnvironmentObservation[]>;
   listReports(): Promise<Report[]>;
-  requestReport(period: { start: string; end: string }): Promise<Report>;
+  requestReport(period: { start: string; end: string; format?: ReportFormat }): Promise<Report>;
+  grantReportAccess(reportId: string, input: { grantee_name: string; grantee_role: "provider" | "community_health_worker" }): Promise<ReportAccessGrant>;
+  revokeReportAccess(reportId: string, accessId: string): Promise<void>;
   listConsentPurposes(): Promise<ConsentPurpose[]>;
   listConsents(): Promise<ConsentRecord[]>;
   grantConsent(code: string, version: string): Promise<ConsentRecord>;
@@ -85,6 +98,7 @@ export interface AlboApi {
   listDataExports(): Promise<DataExport[]>;
   requestDataExport(): Promise<DataExport>;
   requestAccountDeletion(): Promise<AccountDeletionRequest>;
+  cancelAccountDeletion(requestId: string): Promise<void>;
   /** Mock/dev only: flip a runtime feature gate for demos. */
   setFeature(flag: keyof FeatureFlags, enabled: boolean): Promise<FeatureFlags>;
   listCheckIns(): Promise<WellbeingCheckIn[]>;
@@ -100,6 +114,19 @@ export interface AlboApi {
   createFollowUp(citizenId: string, input: NewFollowUp): Promise<ProviderFollowUp>;
   listDeviceSources(): Promise<DeviceSource[]>;
   listRegionalIndicators(): Promise<RegionalIndicator[]>;
+  /* Platform Admin (FR-035: zero automatic health-record access) */
+  adminListAccounts(): Promise<AdminAccount[]>;
+  adminUpdateAccountStatus(accountId: string, status: AccountStatus): Promise<AdminAccount>;
+  adminAssignRole(accountId: string, roleCode: AppRole): Promise<AdminAccount>;
+  adminRevokeRole(accountId: string, roleCode: AppRole): Promise<AdminAccount>;
+  adminListOrganizations(): Promise<AdminOrganization[]>;
+  adminCreateOrganization(input: { name: string; type: AdminOrganization["type"]; administrative_area: string }): Promise<AdminOrganization>;
+  adminListAssignments(): Promise<AdminProviderAssignment[]>;
+  adminCreateAssignment(input: { provider_name: string; citizen_handle: string; organization_name: string; allowed_scopes: AdminProviderAssignment["allowed_scopes"] }): Promise<AdminProviderAssignment>;
+  adminEndAssignment(assignmentId: string): Promise<AdminProviderAssignment>;
+  adminListRuleVersions(): Promise<AdminRuleVersion[]>;
+  adminListAuditEvents(): Promise<AdminAuditEvent[]>;
+  adminTriggerEnvironmentIngest(): Promise<{ ingested: number; area_count: number; triggered_at: string }>;
 }
 
 export const ASSISTANT_MAX_CHARS = 1000;
@@ -124,9 +151,63 @@ let seq = 100;
 const nextId = (prefix: string) => `${prefix}_${++seq}`;
 const clone = <T,>(v: T): T => structuredClone(v);
 
+const PERSONA_STORAGE_KEY = "albo.mock.persona";
+
+const PERSONAS: Record<"citizen" | "platform_admin", Me> = {
+  citizen: {
+    id: "usr_synthetic_001",
+    display_name: "Demo Citizen",
+    handle: "demo_citizen",
+    roles: ["citizen"],
+  },
+  platform_admin: {
+    id: "usr_synthetic_900",
+    display_name: "Synthetic Platform Admin",
+    handle: "demo_admin",
+    roles: ["platform_admin"],
+  },
+};
+
+let activePersona: "citizen" | "platform_admin" = "citizen";
+
+export function setMockPersona(persona: "citizen" | "platform_admin") {
+  activePersona = persona;
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.setItem(PERSONA_STORAGE_KEY, persona);
+    } catch {
+      /* ignore storage errors in restricted environments */
+    }
+  }
+}
+
+function readMockPersona(): "citizen" | "platform_admin" {
+  if (typeof window !== "undefined") {
+    try {
+      const stored = window.sessionStorage.getItem(PERSONA_STORAGE_KEY);
+      if (stored === "platform_admin" || stored === "citizen") {
+        activePersona = stored;
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  return activePersona;
+}
+
 export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboApi {
   const wait = (ms = delayMs) => latency(ms);
   const notFound = () => new ApiRequestError("NOT_FOUND", "This item is not available.", 404);
+  const currentMe = (): Me => {
+    const persona = readMockPersona();
+    if (persona === "platform_admin") return PERSONAS.platform_admin;
+    return db.me;
+  };
+  const requireAdmin = () => {
+    if (!currentMe().roles.includes("platform_admin")) {
+      throw new ApiRequestError("FORBIDDEN", "Platform administrator access is required.", 403);
+    }
+  };
   const hasConsent = (code: string) =>
     db.consents.some((c) => c.purpose_code === code && c.status === "granted");
   const gated = (name: string) => new ApiRequestError("FEATURE_DISABLED", `${name} is not available yet.`, 404);
@@ -134,7 +215,7 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
     new ApiRequestError("FORBIDDEN", `This action needs your consent for "${purpose}".`, 403);
 
   return {
-    async getMe() { await wait(); return clone(db.me); },
+    async getMe() { await wait(); return clone(currentMe()); },
     async getFeatures() { await wait(); return clone(db.features); },
     async listHealthInputs(opts) {
       await wait();
@@ -231,20 +312,59 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
       if (!hasConsent("environmental_context")) throw forbidden("environmental_context");
       return clone(db.environment);
     },
+    async listProviders(query) {
+      await wait();
+      const q = query?.q?.trim().toLowerCase();
+      return clone(
+        db.publicProviders.filter(
+          (p) =>
+            !q ||
+            p.display_name.toLowerCase().includes(q) ||
+            p.specialty.toLowerCase().includes(q) ||
+            p.organization_name.toLowerCase().includes(q) ||
+            p.administrative_area.toLowerCase().includes(q),
+        ),
+      );
+    },
     async listReports() { await wait(); return clone(db.reports); },
     async requestReport(period) {
       await wait();
       if (!hasConsent("report_generation")) throw forbidden("report_generation");
       const row: Report = {
         id: nextId("rep"),
-        status: "queued",
+        status: "ready",
+        format: period.format ?? "pdf",
         period_start: period.start,
         period_end: period.end,
         requested_at: new Date().toISOString(),
-        completed_at: null,
+        completed_at: new Date().toISOString(),
+        shared_with: [],
       };
       db.reports.unshift(row);
       return clone(row);
+    },
+    async grantReportAccess(reportId, input) {
+      await wait();
+      const report = db.reports.find((r) => r.id === reportId);
+      if (!report) throw notFound();
+      const name = input.grantee_name.trim();
+      if (!name) throw new ApiRequestError("VALIDATION_ERROR", "Enter the provider name.", 422);
+      const now = Date.now();
+      const grant: ReportAccessGrant = {
+        id: nextId("racc"),
+        grantee_name: name,
+        grantee_role: input.grantee_role,
+        granted_at: new Date(now).toISOString(),
+        expires_at: new Date(now + 7 * 86_400_000).toISOString(),
+      };
+      report.shared_with = [grant, ...(report.shared_with ?? [])];
+      return clone(grant);
+    },
+    async revokeReportAccess(reportId, accessId) {
+      await wait();
+      const report = db.reports.find((r) => r.id === reportId);
+      if (!report) throw notFound();
+      report.shared_with = (report.shared_with ?? []).filter((g) => g.id !== accessId);
     },
     async listConsentPurposes() { await wait(); return clone(db.consentPurposes); },
     async listConsents() { await wait(); return clone(db.consents); },
@@ -342,6 +462,11 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
         grace_period_ends_at: new Date(now + 30 * 86_400_000).toISOString(),
       };
       return clone(db.deletionRequest);
+    },
+    async cancelAccountDeletion(requestId) {
+      await wait();
+      if (!db.deletionRequest || db.deletionRequest.id !== requestId) throw notFound();
+      db.deletionRequest = null;
     },
     async setFeature(flag, enabled) {
       await wait(0);
@@ -488,6 +613,145 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
     },
     async listDeviceSources() { await wait(); return clone(db.devices); },
     async listRegionalIndicators() { await wait(); return clone(db.regional); },
+    async adminListAccounts() { await wait(); requireAdmin(); return clone(db.adminAccounts); },
+    async adminUpdateAccountStatus(accountId, status) {
+      await wait();
+      requireAdmin();
+      const acc = db.adminAccounts.find((a) => a.id === accountId);
+      if (!acc) throw notFound();
+      acc.status = status;
+      db.adminAuditEvents.unshift({
+        id: nextId("aud"),
+        event_type: `admin.account.status.${status}`,
+        actor_role: "platform_admin",
+        target_type: "user_account",
+        outcome: "allowed",
+        request_id: nextId("req"),
+        occurred_at: new Date().toISOString(),
+      });
+      return clone(acc);
+    },
+    async adminAssignRole(accountId, roleCode) {
+      await wait();
+      requireAdmin();
+      const acc = db.adminAccounts.find((a) => a.id === accountId);
+      if (!acc) throw notFound();
+      if (!acc.roles.includes(roleCode)) acc.roles.push(roleCode);
+      db.adminAuditEvents.unshift({
+        id: nextId("aud"),
+        event_type: "admin.role.assigned",
+        actor_role: "platform_admin",
+        target_type: "user_account",
+        outcome: "allowed",
+        request_id: nextId("req"),
+        occurred_at: new Date().toISOString(),
+      });
+      return clone(acc);
+    },
+    async adminRevokeRole(accountId, roleCode) {
+      await wait();
+      requireAdmin();
+      const acc = db.adminAccounts.find((a) => a.id === accountId);
+      if (!acc) throw notFound();
+      acc.roles = acc.roles.filter((r) => r !== roleCode);
+      db.adminAuditEvents.unshift({
+        id: nextId("aud"),
+        event_type: "admin.role.revoked",
+        actor_role: "platform_admin",
+        target_type: "user_account",
+        outcome: "allowed",
+        request_id: nextId("req"),
+        occurred_at: new Date().toISOString(),
+      });
+      return clone(acc);
+    },
+    async adminListOrganizations() { await wait(); requireAdmin(); return clone(db.adminOrganizations); },
+    async adminCreateOrganization(input) {
+      await wait();
+      requireAdmin();
+      const name = input.name.trim();
+      if (!name) throw new ApiRequestError("VALIDATION_ERROR", "Enter an organization name.", 422);
+      const org: AdminOrganization = {
+        id: nextId("org"),
+        name,
+        type: input.type,
+        administrative_area: input.administrative_area.trim() || "Demo District North",
+        member_count: 1,
+        status: "active",
+      };
+      db.adminOrganizations.unshift(org);
+      db.adminAuditEvents.unshift({
+        id: nextId("aud"),
+        event_type: "admin.organization.created",
+        actor_role: "platform_admin",
+        target_type: "organization",
+        outcome: "allowed",
+        request_id: nextId("req"),
+        occurred_at: new Date().toISOString(),
+      });
+      return clone(org);
+    },
+    async adminListAssignments() { await wait(); requireAdmin(); return clone(db.adminAssignments); },
+    async adminCreateAssignment(input) {
+      await wait();
+      requireAdmin();
+      const assignment: AdminProviderAssignment = {
+        id: nextId("asg"),
+        provider_name: input.provider_name.trim(),
+        citizen_handle: input.citizen_handle.trim(),
+        organization_name: input.organization_name.trim(),
+        status: "active",
+        allowed_scopes: input.allowed_scopes.length ? input.allowed_scopes : ["risk_assessments"],
+        starts_at: new Date().toISOString(),
+        ends_at: new Date(Date.now() + 90 * 86_400_000).toISOString(),
+      };
+      db.adminAssignments.unshift(assignment);
+      db.adminAuditEvents.unshift({
+        id: nextId("aud"),
+        event_type: "admin.assignment.created",
+        actor_role: "platform_admin",
+        target_type: "provider_assignment",
+        outcome: "allowed",
+        request_id: nextId("req"),
+        occurred_at: new Date().toISOString(),
+      });
+      return clone(assignment);
+    },
+    async adminEndAssignment(assignmentId) {
+      await wait();
+      requireAdmin();
+      const a = db.adminAssignments.find((x) => x.id === assignmentId);
+      if (!a) throw notFound();
+      a.status = "ended";
+      a.ends_at = new Date().toISOString();
+      db.adminAuditEvents.unshift({
+        id: nextId("aud"),
+        event_type: "admin.assignment.ended",
+        actor_role: "platform_admin",
+        target_type: "provider_assignment",
+        outcome: "allowed",
+        request_id: nextId("req"),
+        occurred_at: new Date().toISOString(),
+      });
+      return clone(a);
+    },
+    async adminListRuleVersions() { await wait(); requireAdmin(); return clone(db.adminRuleVersions); },
+    async adminListAuditEvents() { await wait(); requireAdmin(); return clone(db.adminAuditEvents); },
+    async adminTriggerEnvironmentIngest() {
+      await wait();
+      requireAdmin();
+      const triggered_at = new Date().toISOString();
+      db.adminAuditEvents.unshift({
+        id: nextId("aud"),
+        event_type: "admin.environment.ingest",
+        actor_role: "platform_admin",
+        target_type: "environmental_observation",
+        outcome: "allowed",
+        request_id: nextId("req"),
+        occurred_at: triggered_at,
+      });
+      return { ingested: 10, area_count: 5, triggered_at };
+    },
   };
 
   /** Stage 1 template assistant (AI_ASSISTANT §9): deterministic screening, then templates. */
@@ -577,14 +841,17 @@ function createLiveApi(baseUrl: string): AlboApi {
     requestRiskAssessment: () =>
       request("/me/risk-assessments", { method: "POST", body: JSON.stringify({ use_case: "lifestyle_ncd_preventive" }) }),
     listFacilities: (q) => request(`/facilities?${new URLSearchParams(q as Record<string, string>)}`),
+    listProviders: (q) => request(`/providers?${new URLSearchParams(q as Record<string, string>)}`),
     listReferrals: () => request("/referrals"),
     createReferral: (i) => request("/referrals", { method: "POST", body: JSON.stringify(i) }),
     listNotifications: () => request("/me/notifications"),
     markNotificationRead: (id) => request(`/me/notifications/${id}/read`, { method: "POST" }),
     getTrends: () => request("/me/trends"),
-    getEnvironment: () => request("/environment"),
+    getEnvironment: () => request("/environment/observations"),
     listReports: () => request("/me/reports"),
     requestReport: (p) => request("/me/reports", { method: "POST", body: JSON.stringify(p) }),
+    grantReportAccess: (id, input) => request(`/me/reports/${id}/access`, { method: "POST", body: JSON.stringify(input) }),
+    revokeReportAccess: (id, accessId) => request(`/me/reports/${id}/access/${accessId}`, { method: "DELETE" }),
     listConsentPurposes: () => request("/me/consent-purposes"),
     listConsents: () => request("/me/consents"),
     grantConsent: (code, version) => request("/me/consents", { method: "POST", body: JSON.stringify({ code, version }) }),
@@ -612,9 +879,30 @@ function createLiveApi(baseUrl: string): AlboApi {
     listDataExports: () => request("/me/data-exports"),
     requestDataExport: () => request("/me/data-exports", { method: "POST" }),
     requestAccountDeletion: () =>
-      request("/me/account-deletion-requests", { method: "POST", body: JSON.stringify({ confirm: true }) }),
+      request("/me/deletion-requests", { method: "POST", body: JSON.stringify({ confirm: true }) }),
+    cancelAccountDeletion: (id) =>
+      request(`/me/deletion-requests/${id}/cancel`, { method: "POST" }),
     updateNotificationPreferences: (i) =>
       request("/me/notification-preferences", { method: "PATCH", body: JSON.stringify(i) }),
+    adminListAccounts: () => request("/admin/accounts"),
+    adminUpdateAccountStatus: (id, status) =>
+      request(`/admin/accounts/${id}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
+    adminAssignRole: (id, roleCode) =>
+      request(`/admin/accounts/${id}/roles`, { method: "POST", body: JSON.stringify({ role_code: roleCode }) }),
+    adminRevokeRole: (id, roleCode) =>
+      request(`/admin/accounts/${id}/roles/${roleCode}`, { method: "DELETE" }),
+    adminListOrganizations: () => request("/admin/organizations"),
+    adminCreateOrganization: (i) =>
+      request("/admin/organizations", { method: "POST", body: JSON.stringify(i) }),
+    adminListAssignments: notYet("Admin assignments listing"),
+    adminCreateAssignment: (i) =>
+      request("/admin/provider-assignments", { method: "POST", body: JSON.stringify(i) }),
+    adminEndAssignment: (id) =>
+      request(`/admin/provider-assignments/${id}`, { method: "PATCH", body: JSON.stringify({ status: "ended" }) }),
+    adminListRuleVersions: () => request("/admin/rule-versions"),
+    adminListAuditEvents: () => request("/admin/audit-events"),
+    adminTriggerEnvironmentIngest: () =>
+      request("/admin/environment/ingest", { method: "POST" }),
   };
 }
 
