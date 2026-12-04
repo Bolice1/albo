@@ -3,19 +3,21 @@
 import { Skeleton, StateBlock } from "@/components/domain";
 import { FacilityMap } from "@/components/domain/facility-map";
 import { Dialog } from "@/components/ui/dialog";
-import { Button, Field, inputClass } from "@/components/ui/primitives";
-import { useCreateReferral, useFacilities } from "@/lib/api/hooks";
+import { Button, Field, Segmented, inputClass } from "@/components/ui/primitives";
+import { useCreateReferral, useFacilities, useProviders } from "@/lib/api/hooks";
 import type { Facility } from "@/lib/api/types";
 import { cn, relativeTime } from "@/lib/format";
-import { AlertTriangle, ArrowUpRight, Building2, Phone, Search } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Building2, Phone, Search, Stethoscope } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 
 const STALE_AFTER_DAYS = 90;
 
 export default function FindCarePage() {
+  const [directory, setDirectory] = useState<"facilities" | "providers">("facilities");
   const [q, setQ] = useState("");
   const deferredQ = useDeferredValue(q);
   const { data, isLoading, isError } = useFacilities(deferredQ);
+  const { data: providers, isLoading: providersLoading } = useProviders(deferredQ);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [referralOpen, setReferralOpen] = useState(false);
   const selected = data?.find((f) => f.id === selectedId) ?? null;
@@ -27,31 +29,88 @@ export default function FindCarePage() {
   return (
     <div className="grid gap-5 lg:h-[calc(100dvh-7rem)] lg:grid-cols-[minmax(320px,420px)_1fr]">
       <section className="flex min-h-0 flex-col rounded-[var(--radius-panel)] bg-surface/85 p-5 shadow-[var(--shadow-card)]">
-        <h1 className="text-xl font-semibold">Find care</h1>
-        <p className="mb-4 text-xs text-muted">Facility details come from the listed source. Always confirm before travelling.</p>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h1 className="text-xl font-semibold">Find care</h1>
+          <Segmented<"facilities" | "providers">
+            label="Care directory"
+            value={directory}
+            onChange={setDirectory}
+            options={[
+              { value: "facilities", label: "Facilities" },
+              { value: "providers", label: "Providers" },
+            ]}
+          />
+        </div>
+        <p className="mb-4 text-xs text-muted">
+          {directory === "facilities"
+            ? "Facility details come from the listed source. Always confirm before travelling."
+            : "Public verified provider directory. Confirm availability before visiting."}
+        </p>
 
         <div className="relative mb-4">
-          <label htmlFor="facility-search" className="sr-only">Search facilities or services</label>
+          <label htmlFor="facility-search" className="sr-only">
+            {directory === "facilities" ? "Search facilities or services" : "Search providers or specialties"}
+          </label>
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
           <input
             id="facility-search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search facilities or services"
+            placeholder={directory === "facilities" ? "Search facilities or services" : "Search providers or specialties"}
             className={cn(inputClass, "rounded-full pl-10")}
           />
         </div>
 
         <div className="-mx-1 min-h-0 flex-1 space-y-5 overflow-y-auto px-1">
-          {isLoading && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-20" />)}
-          {isError && <StateBlock kind="unavailable" title="Facility search is unavailable" description="Please try again shortly." />}
-          {data?.length === 0 && <StateBlock kind="empty" title="No facilities match your search" description="Try a different service or name." />}
+          {directory === "facilities" ? (
+            <>
+              {isLoading && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-20" />)}
+              {isError && <StateBlock kind="unavailable" title="Facility search is unavailable" description="Please try again shortly." />}
+              {data?.length === 0 && <StateBlock kind="empty" title="No facilities match your search" description="Try a different service or name." />}
 
-          {recent.length > 0 && (
-            <FacilityGroup title="Recently verified" items={recent} selectedId={selectedId} onSelect={setSelectedId} />
-          )}
-          {older.length > 0 && (
-            <FacilityGroup title="Not recently verified" items={older} selectedId={selectedId} onSelect={setSelectedId} stale />
+              {recent.length > 0 && (
+                <FacilityGroup title="Recently verified" items={recent} selectedId={selectedId} onSelect={setSelectedId} />
+              )}
+              {older.length > 0 && (
+                <FacilityGroup title="Not recently verified" items={older} selectedId={selectedId} onSelect={setSelectedId} stale />
+              )}
+            </>
+          ) : (
+            <ul className="space-y-2.5">
+              {providersLoading && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-20" />)}
+              {providers?.length === 0 && (
+                <StateBlock kind="empty" title="No providers match your search" description="Try a different specialty or area." />
+              )}
+              {providers?.map((p) => (
+                <li key={p.id} className="rounded-2xl border border-line bg-surface p-3.5">
+                  <div className="flex items-start gap-3">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent-50 text-accent-600">
+                      <Stethoscope className="size-4" aria-hidden />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="truncate text-sm font-semibold text-ink">{p.display_name}</p>
+                        <span
+                          className={cn(
+                            "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium",
+                            p.accepting_referrals ? "bg-low-bg text-low" : "bg-neutral-bg text-neutral",
+                          )}
+                        >
+                          {p.accepting_referrals ? "Accepting" : "Full"}
+                        </span>
+                      </div>
+                      <p className="text-xs text-ink-soft">{p.specialty}</p>
+                      <p className="mt-1 text-[11px] text-muted">
+                        {p.organization_name} · {p.administrative_area}
+                      </p>
+                      <p className="mt-1 text-[10px] text-muted">
+                        Languages: {p.languages.join(", ")} · {p.verified_source}
+                      </p>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
 

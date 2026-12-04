@@ -1,11 +1,18 @@
 "use client";
 
 import { PageHeader, Skeleton, StateBlock } from "@/components/domain";
-import { Button, Card, CardHeader, Field, inputClass } from "@/components/ui/primitives";
-import { useReports, useRequestReport } from "@/lib/api/hooks";
-import type { Report } from "@/lib/api/types";
+import { Dialog } from "@/components/ui/dialog";
+import { Button, Card, CardHeader, Field, Segmented, inputClass } from "@/components/ui/primitives";
+import { useToast } from "@/components/ui/toast";
+import {
+  useGrantReportAccess,
+  useReports,
+  useRequestReport,
+  useRevokeReportAccess,
+} from "@/lib/api/hooks";
+import type { Report, ReportFormat } from "@/lib/api/types";
 import { cn, formatDate, relativeTime } from "@/lib/format";
-import { Download, FileText, Info } from "lucide-react";
+import { Download, FileText, Info, Share2, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 const STATUS: Record<Report["status"], { label: string; className: string }> = {
@@ -21,13 +28,42 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 export default function ReportsPage() {
   const { data, isLoading, isError } = useReports();
   const request = useRequestReport();
+  const grantAccess = useGrantReportAccess();
+  const revokeAccess = useRevokeReportAccess();
+  const { notify } = useToast();
+
   const [start, setStart] = useState(iso(new Date(Date.now() - 90 * 86_400_000)));
   const [end, setEnd] = useState(iso(new Date()));
+  const [format, setFormat] = useState<ReportFormat>("pdf");
+  const [sharingReportId, setSharingReportId] = useState<string | null>(null);
+  const [granteeName, setGranteeName] = useState("");
+  const [granteeRole, setGranteeRole] = useState<"provider" | "community_health_worker">("provider");
   const invalid = start > end;
+
+  const sharingReport = data?.find((r) => r.id === sharingReportId) ?? null;
+
+  function onShareSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!sharingReportId || !granteeName.trim()) return;
+    grantAccess.mutate(
+      { reportId: sharingReportId, grantee_name: granteeName, grantee_role: granteeRole },
+      {
+        onSuccess: () => {
+          notify({
+            tone: "success",
+            title: "Report access granted",
+            description: `Shared temporarily with ${granteeName.trim()}.`,
+          });
+          setGranteeName("");
+        },
+        onError: (err) => notify({ tone: "error", title: "Could not share report", description: err.message }),
+      },
+    );
+  }
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Reports" description="Private summaries of your information for a period you choose." />
+      <PageHeader title="Reports" description="Private summaries of your information in PDF, HTML, or JSON for a period you choose." />
 
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
         <section className="rounded-[var(--radius-panel)] bg-surface/70 p-4 shadow-[var(--shadow-card)] sm:p-5">
@@ -37,18 +73,41 @@ export default function ReportsPage() {
           {data?.length === 0 && <StateBlock kind="empty" title="No reports yet" description="Request one using the form." />}
           <ul className="space-y-3">
             {data?.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-surface p-4">
+              <li key={r.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-4">
                 <span className="grid size-11 place-items-center rounded-xl bg-accent-50 text-accent-600">
                   <FileText className="size-5" aria-hidden />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold">
-                    {formatDate(r.period_start)} – {formatDate(r.period_end)}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold">
+                      {formatDate(r.period_start)} – {formatDate(r.period_end)}
+                    </p>
+                    <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-semibold uppercase text-ink-soft">
+                      {r.format ?? "pdf"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted">
+                    Requested {relativeTime(r.requested_at)}
+                    {(r.shared_with?.length ?? 0) > 0 && ` · Shared with ${r.shared_with?.length}`}
                   </p>
-                  <p className="text-xs text-muted">Requested {relativeTime(r.requested_at)}</p>
                 </div>
-                <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", STATUS[r.status].className)}>{STATUS[r.status].label}</span>
-                <Button variant="secondary" size="sm" disabled={r.status !== "ready"} aria-label={`Download report ${formatDate(r.period_start)} to ${formatDate(r.period_end)}`}>
+                <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", STATUS[r.status].className)}>
+                  {STATUS[r.status].label}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={r.status !== "ready"}
+                  onClick={() => setSharingReportId(r.id)}
+                >
+                  <Share2 /> Share
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={r.status !== "ready"}
+                  aria-label={`Download report ${formatDate(r.period_start)} to ${formatDate(r.period_end)}`}
+                >
                   <Download /> Download
                 </Button>
               </li>
@@ -62,7 +121,20 @@ export default function ReportsPage() {
             className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!invalid) request.mutate({ start, end });
+              if (!invalid) {
+                request.mutate(
+                  { start, end, format },
+                  {
+                    onSuccess: () =>
+                      notify({
+                        tone: "success",
+                        title: `${format.toUpperCase()} report requested`,
+                        description: "Your private summary is ready in the list.",
+                      }),
+                    onError: (err) => notify({ tone: "error", title: "Could not request report", description: err.message }),
+                  },
+                );
+              }
             }}
           >
             <Field id="start" label="From">
@@ -71,18 +143,102 @@ export default function ReportsPage() {
             <Field id="end" label="To" error={invalid ? "End date must be after the start date." : null}>
               <input id="end" type="date" className={inputClass} value={end} min={start} onChange={(e) => setEnd(e.target.value)} />
             </Field>
+            <div>
+              <p className="mb-1.5 text-sm font-medium text-ink">Format</p>
+              <Segmented<ReportFormat>
+                label="Report format"
+                value={format}
+                onChange={setFormat}
+                options={[
+                  { value: "pdf", label: "PDF" },
+                  { value: "html", label: "HTML" },
+                  { value: "json", label: "JSON" },
+                ]}
+              />
+            </div>
             <p className="flex items-start gap-2 rounded-xl bg-surface-muted px-3 py-2.5 text-xs text-muted">
               <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              Reports show where each item came from (self-reported, imported or generated), the rule versions used, and their limitations. Download links expire.
+              Reports show provenance, rule versions, consented environmental context, and limitations. Presigned download links expire in 5 minutes.
             </p>
             {request.isError && <p role="alert" className="text-sm text-high">{request.error.message}</p>}
-            {request.isSuccess && <p role="status" className="text-sm text-low">Report requested. We’ll notify you when it’s ready.</p>}
             <Button type="submit" className="w-full" disabled={invalid || request.isPending}>
-              {request.isPending ? "Requesting…" : "Request report"}
+              {request.isPending ? "Requesting…" : `Request ${format.toUpperCase()} report`}
             </Button>
           </form>
         </Card>
       </div>
+
+      <Dialog
+        open={sharingReport !== null}
+        onClose={() => setSharingReportId(null)}
+        title="Manage report access"
+        description="Grant or revoke temporary download access for an assigned health worker."
+      >
+        {sharingReport && (
+          <div className="space-y-5">
+            <form onSubmit={onShareSubmit} className="space-y-3">
+              <Field id="grantee-name" label="Assigned provider or CHW">
+                <input
+                  id="grantee-name"
+                  className={inputClass}
+                  placeholder="e.g. Demo Nurse Practitioner A"
+                  value={granteeName}
+                  onChange={(e) => setGranteeName(e.target.value)}
+                  required
+                />
+              </Field>
+              <Field id="grantee-role" label="Role">
+                <select
+                  id="grantee-role"
+                  className={inputClass}
+                  value={granteeRole}
+                  onChange={(e) => setGranteeRole(e.target.value as "provider" | "community_health_worker")}
+                >
+                  <option value="provider">Healthcare provider</option>
+                  <option value="community_health_worker">Community health worker</option>
+                </select>
+              </Field>
+              <Button type="submit" size="sm" disabled={grantAccess.isPending}>
+                Grant temporary access
+              </Button>
+            </form>
+
+            <div className="border-t border-line pt-4">
+              <p className="mb-2 text-xs font-medium text-muted">Active access grants</p>
+              {(sharingReport.shared_with?.length ?? 0) === 0 ? (
+                <p className="text-xs text-ink-soft">Not shared with anyone yet.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {sharingReport.shared_with?.map((g) => (
+                    <li
+                      key={g.id}
+                      className="flex items-center justify-between gap-2 rounded-xl bg-surface-muted px-3 py-2 text-xs"
+                    >
+                      <div>
+                        <p className="font-medium text-ink">{g.grantee_name}</p>
+                        <p className="text-muted">Expires {formatDate(g.expires_at)}</p>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-high hover:bg-high-bg"
+                        onClick={() =>
+                          revokeAccess.mutate(
+                            { reportId: sharingReport.id, accessId: g.id },
+                            { onSuccess: () => notify({ tone: "info", title: "Report access revoked" }) },
+                          )
+                        }
+                      >
+                        <Trash2 /> Revoke
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }

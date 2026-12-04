@@ -122,14 +122,25 @@ export interface EnvironmentObservation {
 }
 
 export type ReportStatus = "queued" | "generating" | "ready" | "failed" | "expired";
+export type ReportFormat = "pdf" | "html" | "json";
+
+export interface ReportAccessGrant {
+  id: string;
+  grantee_name: string;
+  grantee_role: "provider" | "community_health_worker";
+  granted_at: string;
+  expires_at: string;
+}
 
 export interface Report {
   id: string;
   status: ReportStatus;
+  format?: ReportFormat;
   period_start: string;
   period_end: string;
   requested_at: string;
   completed_at: string | null;
+  shared_with?: ReportAccessGrant[];
 }
 
 export interface ConsentPurpose {
@@ -361,4 +372,70 @@ export interface RegionalIndicator {
   population_band: string;
   location: { lat: number; lng: number };
   suppressed: boolean;
+}
+
+/* ------------------------- Public provider directory ----------------------- */
+
+export interface PublicProvider {
+  id: string;
+  display_name: string;
+  role: "provider" | "community_health_worker";
+  specialty: string;
+  organization_name: string;
+  administrative_area: string;
+  languages: string[];
+  verified_source: string;
+  accepting_referrals: boolean;
+}
+
+/* --------------------------- Platform admin (FR-035) ----------------------- */
+
+export type AccountStatus = "active" | "suspended" | "pending_deletion";
+export type AppRole = "citizen" | "provider" | "facility_user" | "community_health_worker" | "platform_admin";
+
+export interface AdminAccount {
+  id: string;
+  handle: string;
+  display_name: string;
+  status: AccountStatus;
+  roles: AppRole[];
+  created_at: string;
+}
+
+export interface AdminOrganization {
+  id: string;
+  name: string;
+  type: "health_center" | "hospital" | "clinic" | "public_health_program";
+  administrative_area: string;
+  member_count: number;
+  status: "active" | "inactive";
+}
+
+export interface AdminProviderAssignment {
+  id: string;
+  provider_name: string;
+  citizen_handle: string;
+  organization_name: string;
+  status: "active" | "ended";
+  allowed_scopes: ("health_inputs" | "risk_assessments" | "follow_ups")[];
+  starts_at: string;
+  ends_at: string | null;
+}
+
+export interface AdminRuleVersion {
+  id: string;
+  use_case_code: string;
+  rule_model_version: string;
+  status: "active" | "draft" | "retired";
+  approved_at: string | null;
+}
+
+export interface AdminAuditEvent {
+  id: string;
+  event_type: string;
+  actor_role: AppRole;
+  target_type: string;
+  outcome: "allowed" | "denied";
+  request_id: string;
+  occurred_at: string;
 }

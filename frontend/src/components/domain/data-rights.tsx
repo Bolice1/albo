@@ -3,8 +3,14 @@
 import { StateBlock } from "@/components/domain";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, Card, CardHeader, Field, inputClass } from "@/components/ui/primitives";
+import { useToast } from "@/components/ui/toast";
 import { ApiRequestError } from "@/lib/api/client";
-import { useDataExports, useRequestAccountDeletion, useRequestDataExport } from "@/lib/api/hooks";
+import {
+  useCancelAccountDeletion,
+  useDataExports,
+  useRequestAccountDeletion,
+  useRequestDataExport,
+} from "@/lib/api/hooks";
 import type { AccountDeletionRequest, DataExport } from "@/lib/api/types";
 import { cn, formatDate, relativeTime } from "@/lib/format";
 import { Download, Loader2, Trash2 } from "lucide-react";
@@ -24,6 +30,8 @@ export function DataRightsCard() {
   const { data: exports, isLoading } = useDataExports();
   const requestExport = useRequestDataExport();
   const requestDeletion = useRequestAccountDeletion();
+  const cancelDeletion = useCancelAccountDeletion();
+  const { notify } = useToast();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [deletion, setDeletion] = useState<AccountDeletionRequest | null>(null);
@@ -85,7 +93,28 @@ export function DataRightsCard() {
           <StateBlock
             kind="limited"
             title="Deletion requested"
-            description={`Your account is suspended. It will be deleted on ${formatDate(deletion.grace_period_ends_at)} unless you contact support before then.`}
+            description={`Your account is suspended. It will be deleted on ${formatDate(deletion.grace_period_ends_at)} unless you cancel before then.`}
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={cancelDeletion.isPending}
+                onClick={() =>
+                  cancelDeletion.mutate(deletion.id, {
+                    onSuccess: () => {
+                      setDeletion(null);
+                      notify({
+                        tone: "success",
+                        title: "Deletion cancelled",
+                        description: "Your account remains active.",
+                      });
+                    },
+                  })
+                }
+              >
+                {cancelDeletion.isPending ? "Cancelling…" : "Cancel deletion request"}
+              </Button>
+            }
             className="py-4"
           />
         ) : (

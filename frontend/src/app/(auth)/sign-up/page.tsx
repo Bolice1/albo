@@ -1,30 +1,43 @@
 "use client";
 
-import { FormAlert, PasswordInput, PasswordStrength } from "@/components/auth/password-input";
-import { Field, inputClass } from "@/components/ui/primitives";
+import { FormAlert } from "@/components/auth/password-input";
 import { useToast } from "@/components/ui/toast";
 import { auth, AuthError, PASSWORD_MIN_LENGTH, validateEmail, validateNewPassword } from "@/lib/auth/auth";
 import { cn } from "@/lib/format";
-import { Mail } from "lucide-react";
-import Link from "next/link";
+import { ArrowRight, Check, CheckCircle2, Eye, EyeOff, Lock, Mail, User } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 export default function SignUpPage() {
   const router = useRouter();
   const { notify } = useToast();
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [errors, setErrors] = useState<{ email?: string | null; password?: string | null }>({});
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPass, setShowPass] = useState(false);
+  const [errors, setErrors] = useState<{ email?: string | null; password?: string | null; confirm?: string | null }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  const emailValid = email.trim().length > 0 && validateEmail(email) === null;
+  const passRules = [
+    { label: `At least ${PASSWORD_MIN_LENGTH} characters`, ok: password.length >= PASSWORD_MIN_LENGTH },
+    { label: "At least one letter (a–z)", ok: /[A-Za-z]/.test(password) },
+    { label: "At least one number (0–9)", ok: /\d/.test(password) },
+  ];
+  const passScore = passRules.filter((r) => r.ok).length;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setFormError(null);
-    const next = { email: validateEmail(email), password: validateNewPassword(password) };
+    const next = {
+      email: validateEmail(email),
+      password: validateNewPassword(password),
+      confirm: confirmPassword && confirmPassword !== password ? "Passwords do not match." : null,
+    };
     setErrors(next);
-    if (next.email || next.password) return;
+    if (next.email || next.password || next.confirm) return;
     setPending(true);
     try {
       await auth.signUp({ email, password });
@@ -41,73 +54,161 @@ export default function SignUpPage() {
   }
 
   return (
-    <div className="w-full">
-      <h1 className="text-center text-3xl font-semibold tracking-tight text-ink">Sign Up</h1>
-      <p className="mt-2 text-center text-sm text-ink-soft">
-        Next, we&apos;ll explain how Albo uses information and let you choose what to allow.
-      </p>
+    <div>
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-4xl font-bold tracking-tight text-ink">Sign Up</h1>
+          <p className="mt-2 text-sm text-muted">Start your preventive health journey with Albo.</p>
+        </div>
+        <svg viewBox="0 0 42 42" fill="none" className="mt-1 size-9 text-ink-soft/70" aria-hidden>
+          <path d="M34 8 C20 10, 12 20, 11 33 M11 33 L6 26 M11 33 L18 28" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </div>
 
-      <form
-        className="mt-6 space-y-4 rounded-2xl border border-[#dce8f8] bg-[#eaf3fb]/90 p-6 shadow-[0_8px_28px_-14px_rgba(37,65,130,0.18)] sm:p-7"
-        onSubmit={onSubmit}
-        noValidate
-      >
+      <form className="mt-8 space-y-5" onSubmit={onSubmit} noValidate>
         {formError && <FormAlert>{formError}</FormAlert>}
 
-        <Field id="email" label="Email address" error={errors.email}>
-          <div className="relative">
-            <Mail
-              className="pointer-events-none absolute inset-y-0 left-3.5 my-auto size-4 text-muted"
-              aria-hidden
+        {/* Display Name underline field */}
+        <div>
+          <label htmlFor="name" className="sr-only">Full name</label>
+          <div className="relative flex items-center border-b border-line pb-2.5 transition-colors focus-within:border-sky-500">
+            <User className="mr-3 size-4 shrink-0 text-muted" aria-hidden />
+            <input
+              id="name"
+              type="text"
+              autoComplete="name"
+              placeholder="Your name (optional)"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full bg-transparent text-sm text-ink placeholder:text-muted/80 focus:outline-none"
             />
+            {name.trim().length >= 2 && <CheckCircle2 className="ml-2 size-4 shrink-0 text-low" aria-hidden />}
+          </div>
+        </div>
+
+        {/* Email underline field */}
+        <div>
+          <label htmlFor="email" className="sr-only">Email address</label>
+          <div className="relative flex items-center border-b border-line pb-2.5 transition-colors focus-within:border-sky-500">
+            <Mail className="mr-3 size-4 shrink-0 text-muted" aria-hidden />
             <input
               id="email"
               type="email"
               autoComplete="email"
-              placeholder="you@example.com"
-              className={cn(inputClass, "border-[#cfe0f4] bg-white pl-10 focus:border-[#4b7bec] focus:ring-[#4b7bec]/15")}
+              placeholder="Email address"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               aria-invalid={!!errors.email}
               aria-describedby={errors.email ? "email-error" : undefined}
+              className="w-full bg-transparent text-sm text-ink placeholder:text-muted/80 focus:outline-none"
+            />
+            {emailValid && <CheckCircle2 className="ml-2 size-4 shrink-0 text-low" aria-hidden />}
+          </div>
+          {errors.email && (
+            <p id="email-error" role="alert" className="mt-1.5 text-xs text-high">
+              {errors.email}
+            </p>
+          )}
+        </div>
+
+        {/* Password underline field + live progress underline + inline checklist */}
+        <div>
+          <label htmlFor="password" className="sr-only">Password</label>
+          <div className="relative flex items-center border-b border-line pb-2.5 transition-colors focus-within:border-sky-500">
+            <Lock className="mr-3 size-4 shrink-0 text-muted" aria-hidden />
+            <input
+              id="password"
+              type={showPass ? "text" : "password"}
+              autoComplete="new-password"
+              placeholder="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              aria-invalid={!!errors.password}
+              aria-describedby={errors.password ? "password-error" : undefined}
+              className="w-full bg-transparent text-sm text-ink placeholder:text-muted/80 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPass((v) => !v)}
+              aria-label={showPass ? "Hide password" : "Show password"}
+              className="ml-2 text-muted hover:text-ink"
+            >
+              {showPass ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+            </button>
+            {/* Dynamic bottom strength bar */}
+            <span
+              aria-hidden
+              style={{ width: `${(passScore / 3) * 100}%` }}
+              className={cn(
+                "absolute bottom-0 left-0 h-[2px] transition-all duration-300",
+                passScore === 3 ? "bg-low" : "bg-sky-500",
+              )}
             />
           </div>
-        </Field>
 
-        <Field
-          id="password"
-          label="Password"
-          hint={`${PASSWORD_MIN_LENGTH} or more characters, with a letter and a number`}
-          error={errors.password}
-        >
-          <PasswordInput
-            id="password"
-            autoComplete="new-password"
-            placeholder="Create a password"
-            className="border-[#cfe0f4] bg-white focus:border-[#4b7bec] focus:ring-[#4b7bec]/15"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            aria-invalid={!!errors.password}
-            aria-describedby={errors.password ? "password-error" : "password-hint"}
-          />
-          <PasswordStrength password={password} />
-        </Field>
+          <ul className="mt-3 space-y-1.5 text-xs" aria-live="polite">
+            {passRules.map((r) => (
+              <li
+                key={r.label}
+                className={cn(
+                  "flex items-center gap-2 transition-colors",
+                  r.ok ? "font-medium text-low" : "text-muted",
+                )}
+              >
+                {r.ok ? (
+                  <Check className="size-3.5 shrink-0 text-low" aria-hidden />
+                ) : (
+                  <span className="mx-1 size-1.5 rounded-full bg-muted/60" aria-hidden />
+                )}
+                {r.label}
+              </li>
+            ))}
+          </ul>
+          {errors.password && (
+            <p id="password-error" role="alert" className="mt-1.5 text-xs text-high">
+              {errors.password}
+            </p>
+          )}
+        </div>
 
-        <button
-          type="submit"
-          disabled={pending}
-          className="h-11 w-full rounded-xl bg-sky-500 px-4 text-sm font-semibold text-white shadow-[0_10px_24px_-6px_rgba(14,165,233,0.55)] transition-colors hover:bg-sky-600 disabled:pointer-events-none disabled:opacity-50"
-        >
-          {pending ? "Creating account…" : "Create account"}
-        </button>
+        {/* Re-Type Password underline field */}
+        <div>
+          <label htmlFor="confirm-password" className="sr-only">Re-type password</label>
+          <div className="relative flex items-center border-b border-line pb-2.5 transition-colors focus-within:border-sky-500">
+            <Lock className="mr-3 size-4 shrink-0 text-muted" aria-hidden />
+            <input
+              id="confirm-password"
+              type={showPass ? "text" : "password"}
+              autoComplete="new-password"
+              placeholder="Re-type password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="w-full bg-transparent text-sm text-ink placeholder:text-muted/80 focus:outline-none"
+            />
+            {confirmPassword.length > 0 && confirmPassword === password && (
+              <CheckCircle2 className="ml-2 size-4 shrink-0 text-low" aria-hidden />
+            )}
+          </div>
+          {errors.confirm && (
+            <p role="alert" className="mt-1.5 text-xs text-high">
+              {errors.confirm}
+            </p>
+          )}
+        </div>
+
+        <div className="pt-2">
+          <button
+            type="submit"
+            disabled={pending}
+            className="inline-flex h-12 min-w-[180px] items-center justify-between gap-4 rounded-full bg-sky-500 pr-2 pl-6 text-sm font-semibold text-white shadow-[0_14px_30px_-8px_rgba(14,165,233,0.65)] transition-all hover:-translate-y-0.5 hover:bg-sky-600 disabled:pointer-events-none disabled:opacity-50"
+          >
+            <span>{pending ? "Creating…" : "Sign Up"}</span>
+            <span className="grid size-8 place-items-center rounded-full bg-white/20">
+              <ArrowRight className="size-4" aria-hidden />
+            </span>
+          </button>
+        </div>
       </form>
-
-      <p className="mt-5 text-center text-sm text-ink-soft">
-        Already have an account?{" "}
-        <Link href="/sign-in" className="font-medium text-[#2b7de9] hover:underline">
-          Log in
-        </Link>
-      </p>
     </div>
   );
 }

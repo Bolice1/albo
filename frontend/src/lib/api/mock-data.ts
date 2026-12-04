@@ -5,6 +5,11 @@
  */
 import type {
   ActivityEvent,
+  AdminAccount,
+  AdminAuditEvent,
+  AdminOrganization,
+  AdminProviderAssignment,
+  AdminRuleVersion,
   ConsentPurpose,
   ConsentRecord,
   AssignedCitizen,
@@ -12,6 +17,7 @@ import type {
   Consultation,
   DeviceSource,
   ProviderFollowUp,
+  PublicProvider,
   RegionalIndicator,
   WellbeingCheckIn,
   DataExport,
@@ -597,6 +603,92 @@ export function createMockDb() {
     { area_code: "DD-W", area_name: "Demo District West", elevated_share: null, population_band: "< 1k", location: { lat: -1.95, lng: 29.99 }, suppressed: true },
   ];
 
+  const publicProviders: PublicProvider[] = [
+    {
+      id: "prv_001",
+      display_name: "Demo Nurse Practitioner A",
+      role: "provider",
+      specialty: "Preventive NCD Care",
+      organization_name: "Demo Hills Health Centre",
+      administrative_area: "Demo District North",
+      languages: ["English", "Kinyarwanda"],
+      verified_source: "Synthetic Registry (Demo)",
+      accepting_referrals: true,
+    },
+    {
+      id: "prv_002",
+      display_name: "Demo Community Health Worker B",
+      role: "community_health_worker",
+      specialty: "Lifestyle & Preventive Outreach",
+      organization_name: "Demo Valley Community Clinic",
+      administrative_area: "Demo District East",
+      languages: ["Kinyarwanda", "French"],
+      verified_source: "Synthetic Registry (Demo)",
+      accepting_referrals: true,
+    },
+    {
+      id: "prv_003",
+      display_name: "Demo Preventive Clinician C",
+      role: "provider",
+      specialty: "Primary & Preventive Health",
+      organization_name: "Demo Lakefront Wellness Clinic",
+      administrative_area: "Demo District South",
+      languages: ["English", "Kinyarwanda", "French"],
+      verified_source: "Synthetic Registry (Demo)",
+      accepting_referrals: false,
+    },
+  ];
+
+  const adminAccounts: AdminAccount[] = [
+    { id: "usr_synthetic_001", handle: "demo_citizen", display_name: "Synthetic Citizen", status: "active", roles: ["citizen"], created_at: ago(45 * DAY) },
+    { id: "usr_synthetic_201", handle: "demo_nurse", display_name: "Demo Nurse Practitioner A", status: "active", roles: ["provider"], created_at: ago(38 * DAY) },
+    { id: "usr_synthetic_202", handle: "demo_chw", display_name: "Demo Community Health Worker B", status: "active", roles: ["community_health_worker"], created_at: ago(30 * DAY) },
+    { id: "usr_synthetic_900", handle: "demo_admin", display_name: "Synthetic Platform Admin", status: "active", roles: ["platform_admin"], created_at: ago(60 * DAY) },
+  ];
+
+  const adminOrganizations: AdminOrganization[] = [
+    { id: "org_001", name: "Demo Hills Health Centre", type: "health_center", administrative_area: "Demo District North", member_count: 14, status: "active" },
+    { id: "org_002", name: "Demo Valley Community Clinic", type: "clinic", administrative_area: "Demo District East", member_count: 8, status: "active" },
+    { id: "org_003", name: "Demo Preventive Public Health Unit", type: "public_health_program", administrative_area: "Demo District South", member_count: 19, status: "active" },
+  ];
+
+  const adminAssignments: AdminProviderAssignment[] = [
+    {
+      id: "asg_001",
+      provider_name: "Demo Nurse Practitioner A",
+      citizen_handle: "synthetic_person_a",
+      organization_name: "Demo Hills Health Centre",
+      status: "active",
+      allowed_scopes: ["health_inputs", "risk_assessments", "follow_ups"],
+      starts_at: ago(20 * DAY),
+      ends_at: ahead(70 * DAY),
+    },
+    {
+      id: "asg_002",
+      provider_name: "Demo Community Health Worker B",
+      citizen_handle: "synthetic_person_b",
+      organization_name: "Demo Valley Community Clinic",
+      status: "active",
+      allowed_scopes: ["risk_assessments", "follow_ups"],
+      starts_at: ago(12 * DAY),
+      ends_at: ahead(48 * DAY),
+    },
+  ];
+
+  const adminRuleVersions: AdminRuleVersion[] = [
+    { id: "rv_001", use_case_code: "lifestyle_ncd_preventive", rule_model_version: "rules-v1.0.0", status: "active", approved_at: ago(15 * DAY) },
+    { id: "rv_002", use_case_code: "malaria_exposure_preventive", rule_model_version: "rules-v1.0.0-draft", status: "draft", approved_at: null },
+    { id: "rv_003", use_case_code: "respiratory_air_quality_preventive", rule_model_version: "rules-v1.0.0-draft", status: "draft", approved_at: null },
+    { id: "rv_004", use_case_code: "water_hygiene_preventive", rule_model_version: "rules-v1.0.0-draft", status: "draft", approved_at: null },
+  ];
+
+  const adminAuditEvents: AdminAuditEvent[] = [
+    { id: "aud_001", event_type: "consent.granted", actor_role: "citizen", target_type: "consent_record", outcome: "allowed", request_id: "req_syn_001", occurred_at: ago(2 * HOUR) },
+    { id: "aud_002", event_type: "risk_assessment.calculated", actor_role: "citizen", target_type: "risk_assessment", outcome: "allowed", request_id: "req_syn_002", occurred_at: ago(5 * HOUR) },
+    { id: "aud_003", event_type: "provider.overview.read", actor_role: "provider", target_type: "provider_assignment", outcome: "denied", request_id: "req_syn_003", occurred_at: ago(1 * DAY) },
+    { id: "aud_004", event_type: "admin.role.assigned", actor_role: "platform_admin", target_type: "user_account", outcome: "allowed", request_id: "req_syn_004", occurred_at: ago(2 * DAY) },
+  ];
+
   return {
     me,
     checkIns,
@@ -606,6 +698,12 @@ export function createMockDb() {
     followUps,
     devices,
     regional,
+    publicProviders,
+    adminAccounts,
+    adminOrganizations,
+    adminAssignments,
+    adminRuleVersions,
+    adminAuditEvents,
     notificationPreferences,
     dataExports,
     deletionRequest: deletionRequest as AccountDeletionRequest | null,
