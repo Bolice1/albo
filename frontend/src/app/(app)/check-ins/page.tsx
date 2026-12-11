@@ -3,11 +3,12 @@
 import { PageHeader, Skeleton, StateBlock } from "@/components/domain";
 import { CrisisCard, FeatureGate, PreviewBanner } from "@/components/domain/gated";
 import { Button, ButtonLink, Card, CardHeader, Field } from "@/components/ui/primitives";
+import { CheckInIcon, LedgerIcon, ReadinessIcon } from "@/components/ui/section-icons";
 import { ApiRequestError } from "@/lib/api/client";
 import { useCheckIns, useCreateCheckIn } from "@/lib/api/hooks";
 import type { CheckInResponses, WellbeingCheckIn } from "@/lib/api/types";
 import { cn, formatDate, relativeTime } from "@/lib/format";
-import { CalendarCheck, HeartHandshake, History, Info, SmilePlus } from "lucide-react";
+import { CalendarCheck, Info } from "lucide-react";
 import { useState } from "react";
 
 const SCALE = ["Never", "Rarely", "Sometimes", "Often", "Always"];
@@ -21,7 +22,7 @@ const QUESTIONS: { key: keyof Omit<CheckInResponses, "self_harm_signal">; label:
 
 const STATUS: Record<WellbeingCheckIn["safety_status"], { label: string; className: string }> = {
   routine: { label: "Steady", className: "bg-low-bg text-low" },
-  elevated: { label: "Feeling strained", className: "bg-moderate-bg text-moderate" },
+  elevated: { label: "Feeling strained", className: "bg-sky-50 text-sky-700" },
   escalated: { label: "Support offered", className: "bg-high-bg text-high" },
 };
 
@@ -68,9 +69,9 @@ function CheckInsContent() {
       <div className="space-y-5">
         {result?.crisis_escalation && <CrisisCard card={result.crisis_escalation} />}
         {result && !result.crisis_escalation && (
-          <Card className="border border-accent-200">
-            <p role="status" className="flex items-center gap-2 font-medium">
-              <CalendarCheck className="size-4 text-accent-600" aria-hidden /> Check-in saved
+          <div className="border-l-[3px] border-sky-500 bg-sky-50/50 px-4 py-3.5">
+            <p role="status" className="flex items-center gap-2 font-semibold text-ink">
+              <CalendarCheck className="size-4 text-sky-600" aria-hidden /> Check-in saved
             </p>
             <p className="mt-1 text-sm text-ink-soft">
               {result.safety_status === "elevated"
@@ -80,11 +81,11 @@ function CheckInsContent() {
             {result.safety_status === "elevated" && (
               <ButtonLink href="/care" variant="secondary" size="sm" className="mt-3">Find support nearby</ButtonLink>
             )}
-          </Card>
+          </div>
         )}
 
         <Card>
-          <CardHeader icon={<SmilePlus />} title="New check-in" action={<span className="text-xs text-muted">wellbeing-v1</span>} />
+          <CardHeader icon={<CheckInIcon />} title="New check-in" action={<span className="text-xs text-muted">wellbeing-v1</span>} />
           <form onSubmit={submit} className="space-y-6">
             {QUESTIONS.map((q) => (
               <fieldset key={q.key}>
@@ -117,8 +118,8 @@ function CheckInsContent() {
               </fieldset>
             ))}
 
-            <fieldset className="rounded-2xl border border-line bg-surface-muted/50 p-4">
-              <legend className="px-1 text-sm font-medium">Have you had thoughts of harming yourself?</legend>
+            <fieldset className="border-l-[3px] border-sky-400 bg-sky-50/40 px-4 py-3.5">
+              <legend className="text-sm font-semibold text-ink">Have you had thoughts of harming yourself?</legend>
               <p className="mt-1 text-xs text-muted">
                 We ask everyone this. If you answer yes, Albo will show you where to get support straight away.
               </p>
@@ -165,14 +166,14 @@ function CheckInsContent() {
 
       <div className="space-y-5">
         <Card>
-          <CardHeader icon={<HeartHandshake />} title="Last check-in" />
+          <CardHeader icon={<ReadinessIcon />} title="Last check-in" />
           {isLoading && <Skeleton className="h-20" />}
           {error && <StateBlock kind="unavailable" title="Check-ins are unavailable" />}
           {data && !last && <StateBlock kind="empty" title="No check-ins yet" description="Your first one takes about a minute." />}
           {last && (
             <div>
-              <p className="text-4xl font-semibold tracking-tight">{relativeTime(last.completed_at)}</p>
-              <span className={cn("mt-2 inline-block rounded-full px-2.5 py-1 text-xs font-medium", STATUS[last.safety_status].className)}>
+              <p className="font-[var(--font-display)] text-4xl font-semibold tracking-tight text-ink">{relativeTime(last.completed_at)}</p>
+              <span className={cn("mt-2 inline-block rounded-full px-2.5 py-1 text-xs font-semibold", STATUS[last.safety_status].className)}>
                 {STATUS[last.safety_status].label}
               </span>
             </div>
@@ -180,25 +181,25 @@ function CheckInsContent() {
         </Card>
 
         <Card>
-          <CardHeader icon={<History />} title="History" action={<span className="text-xs text-muted">Higher = more strain</span>} />
+          <CardHeader icon={<LedgerIcon />} title="History" action={<span className="text-xs text-muted">Higher = more strain</span>} />
           {data && data.length > 0 && (
-            <ul className="space-y-3">
+            <ul className="divide-y divide-line">
               {data.map((c) => {
                 const strain = c.responses.stress_frequency_score + c.responses.exhaustion_score + (4 - c.responses.sleep_quality_score);
                 return (
-                  <li key={c.id} className="rounded-2xl border border-line bg-surface-muted/70 p-3.5">
+                  <li key={c.id} className="py-3.5">
                     <div className="flex items-center justify-between text-sm">
-                      <span className="font-medium">{formatDate(c.completed_at, { weekday: "short", day: "numeric", month: "short" })}</span>
-                      <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", STATUS[c.safety_status].className)}>
+                      <span className="font-semibold text-ink">{formatDate(c.completed_at, { weekday: "short", day: "numeric", month: "short" })}</span>
+                      <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-semibold", STATUS[c.safety_status].className)}>
                         {STATUS[c.safety_status].label}
                       </span>
                     </div>
                     <div
-                      className="hatched mt-2.5 h-2 overflow-hidden rounded-full"
+                      className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-sky-100/80"
                       role="img"
                       aria-label={`Strain ${strain} out of 12`}
                     >
-                      <div className="h-full rounded-full bg-accent-300" style={{ width: `${(strain / 12) * 100}%` }} />
+                      <div className="h-full rounded-full bg-gradient-to-r from-sky-400 to-sky-600 transition-all duration-500" style={{ width: `${(strain / 12) * 100}%` }} />
                     </div>
                     <p className="mt-2 text-[11px] text-muted">
                       Stress {SCALE[c.responses.stress_frequency_score].toLowerCase()} · Exhaustion{" "}

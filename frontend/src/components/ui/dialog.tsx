@@ -41,7 +41,7 @@ export function Dialog({
       )}
     >
       {open && (
-        <div className="flex h-full flex-col">
+        <div className="animate-dialog-pop flex h-full flex-col">
           <header className="flex items-start justify-between gap-4 border-b border-line px-6 py-5">
             <div>
               <h2 id="dialog-title" className="text-lg font-semibold">

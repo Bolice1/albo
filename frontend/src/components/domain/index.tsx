@@ -1,11 +1,12 @@
 import { cn, freshness, relativeTime } from "@/lib/format";
 import type { RiskAssessment, RiskLevel, RiskStatus } from "@/lib/api/types";
 import {
+  Activity,
   AlertCircle,
-  AlertTriangle,
   CheckCircle2,
   CircleDashed,
   Clock,
+  Gauge,
   Info,
   Loader2,
   Lock,
@@ -18,6 +19,9 @@ import {
 interface LevelPresentation {
   label: string;
   className: string;
+  iconClass: string;
+  barClass: string;
+  bars: 0 | 1 | 2 | 3;
   icon: React.ComponentType<{ className?: string }>;
 }
 
@@ -27,15 +31,54 @@ interface LevelPresentation {
  * styling. Colour is always paired with an icon and a text label (NFR-011).
  */
 export function riskPresentation(status: RiskStatus, level: RiskLevel | null): LevelPresentation {
-  if (status === "limited") return { label: "Limited information", className: "bg-neutral-bg text-neutral", icon: CircleDashed };
-  if (status === "failed" || level === null) return { label: "Unavailable", className: "bg-neutral-bg text-neutral", icon: AlertCircle };
+  if (status === "limited") {
+    return {
+      label: "Limited information",
+      className: "border border-line bg-surface-muted text-neutral",
+      iconClass: "border border-line bg-surface-muted text-neutral",
+      barClass: "bg-neutral",
+      bars: 0,
+      icon: CircleDashed,
+    };
+  }
+  if (status === "failed" || level === null) {
+    return {
+      label: "Unavailable",
+      className: "border border-line bg-surface-muted text-neutral",
+      iconClass: "border border-line bg-surface-muted text-neutral",
+      barClass: "bg-neutral",
+      bars: 0,
+      icon: AlertCircle,
+    };
+  }
   switch (level) {
     case "high":
-      return { label: "Elevated indicator", className: "bg-high-bg text-high", icon: AlertTriangle };
+      return {
+        label: "Elevated indicator",
+        className: "border border-high/25 bg-white text-high",
+        iconClass: "border border-high/25 bg-high-bg/60 text-high",
+        barClass: "bg-high",
+        bars: 3,
+        icon: Activity,
+      };
     case "moderate":
-      return { label: "Moderate indicator", className: "bg-moderate-bg text-moderate", icon: AlertTriangle };
+      return {
+        label: "Moderate indicator",
+        className: "border border-sky-200 bg-sky-50/70 text-sky-800",
+        iconClass: "border border-sky-200 bg-sky-50 text-sky-600",
+        barClass: "bg-sky-500",
+        bars: 2,
+        icon: Gauge,
+      };
     case "low":
-      return { label: "Low indicator", className: "bg-low-bg text-low", icon: CheckCircle2 };
+      return {
+        label: "Low indicator",
+        className: "border border-low/25 bg-white text-low",
+        iconClass: "border border-low/25 bg-low-bg/70 text-low",
+        barClass: "bg-low",
+        bars: 1,
+        icon: CheckCircle2,
+      };
   }
 }
 
@@ -43,9 +86,21 @@ export function RiskLevelBadge({ assessment, className }: { assessment: Pick<Ris
   const p = riskPresentation(assessment.status, assessment.level);
   const Icon = p.icon;
   return (
-    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", p.className, className)}>
-      <Icon className="size-3.5" aria-hidden />
-      {p.label}
+    <span className={cn("inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold", p.className, className)}>
+      <Icon className="size-3.5 shrink-0" aria-hidden />
+      <span>{p.label}</span>
+      <span className="ml-0.5 inline-flex items-end gap-0.5" aria-hidden>
+        {[1, 2, 3].map((step) => (
+          <span
+            key={step}
+            className={cn(
+              "w-1 rounded-full",
+              step === 1 ? "h-1.5" : step === 2 ? "h-2.5" : "h-3.5",
+              step <= p.bars ? p.barClass : "bg-line",
+            )}
+          />
+        ))}
+      </span>
     </span>
   );
 }
@@ -54,7 +109,7 @@ export function RiskLevelIcon({ assessment }: { assessment: Pick<RiskAssessment,
   const p = riskPresentation(assessment.status, assessment.level);
   const Icon = p.icon;
   return (
-    <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl", p.className)}>
+    <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", p.iconClass)}>
       <Icon className="size-4" aria-hidden />
       <span className="sr-only">{p.label}</span>
     </span>
@@ -143,7 +198,7 @@ export function StateBlock({
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-xl bg-surface-muted", className)} aria-hidden />;
+  return <div className={cn("animate-shimmer rounded-xl", className)} aria-hidden />;
 }
 
 /* -------------------------------- Page header ------------------------------ */
@@ -174,13 +229,13 @@ export function StatCard({
   foot?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-[var(--radius-card)] bg-surface/85 p-5 shadow-[var(--shadow-card)]">
-      <p className="flex items-center gap-2 text-sm text-muted [&>svg]:size-4">
+    <div className="border-t-2 border-sky-200 pt-4 pb-2 transition-colors hover:border-sky-500">
+      <p className="flex items-center gap-2 text-xs font-medium text-muted [&>svg]:size-4">
         {icon}
         {label}
       </p>
-      <div className="mt-3 flex items-end justify-between gap-2">
-        <span className="text-4xl font-semibold tracking-tight">{value}</span>
+      <div className="mt-2.5 flex items-end justify-between gap-2">
+        <span className="font-[var(--font-display)] text-3xl font-semibold tracking-tight text-ink">{value}</span>
         {foot && <span className="pb-1 text-xs text-muted">{foot}</span>}
       </div>
     </div>

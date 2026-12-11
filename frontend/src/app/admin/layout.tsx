@@ -3,6 +3,7 @@
 import { Skeleton, StateBlock } from "@/components/domain";
 import { Logo } from "@/components/shell/sidebar";
 import { Button } from "@/components/ui/primitives";
+import { ScrollProgressBar } from "@/components/ui/reveal";
 import { useToast } from "@/components/ui/toast";
 import { qk, useMe } from "@/lib/api/hooks";
 import { auth } from "@/lib/auth/auth";
@@ -98,7 +99,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
               Go to dashboard
             </Button>
           }
-          className="w-full rounded-[var(--radius-panel)] bg-surface/90 py-12 shadow-[var(--shadow-card)]"
+          className="w-full border-t border-line py-12"
         />
       </div>
     );
@@ -131,9 +132,9 @@ function AdminShell({ children }: { children: React.ReactNode }) {
                 onClick={onSelect}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-3 rounded-full px-4 py-2.5 text-sm transition-colors",
+                  "flex items-center gap-3 rounded-full px-4 py-2.5 text-sm transition-all duration-200",
                   active
-                    ? "bg-surface font-medium text-ink shadow-[var(--shadow-card)]"
+                    ? "bg-white font-semibold text-sky-700 ring-1 ring-sky-200/80"
                     : "text-muted hover:text-ink",
                 )}
               >
@@ -169,9 +170,10 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="flex min-h-dvh">
+    <div className="flex min-h-dvh bg-white">
+      <ScrollProgressBar />
       {/* Desktop fixed left sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-line/70 bg-surface/55 backdrop-blur lg:block">
+      <aside className="hidden w-64 shrink-0 border-r border-line bg-[#f8fbff] lg:block">
         <div className="sticky top-0 h-dvh">{renderSidebar()}</div>
       </aside>
 
@@ -179,7 +181,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div className="fixed inset-0 bg-ink/30 backdrop-blur-xs" onClick={() => setDrawerOpen(false)} />
-          <aside className="relative z-10 h-full w-64 bg-surface shadow-[var(--shadow-pop)]">
+          <aside className="relative z-10 h-full w-64 border-r border-line bg-[#f8fbff]">
             <button
               type="button"
               aria-label="Close navigation"
@@ -194,25 +196,25 @@ function AdminShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main dashboard column */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+      <div className="flex min-w-0 flex-1 flex-col bg-white">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-line bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <button
               type="button"
               aria-label="Open navigation"
               onClick={() => setDrawerOpen(true)}
-              className="grid size-10 place-items-center rounded-full bg-surface text-ink-soft shadow-[var(--shadow-card)] lg:hidden"
+              className="grid size-10 place-items-center rounded-full border border-line bg-white text-ink-soft lg:hidden"
             >
               <Menu className="size-4" aria-hidden />
             </button>
-            <span className="inline-flex items-center gap-2 rounded-full bg-surface/90 px-3.5 py-1.5 text-xs font-medium text-ink-soft shadow-[var(--shadow-card)] backdrop-blur">
+            <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
               <span className="size-2 rounded-full bg-low" aria-hidden />
               Platform governance workspace
             </span>
           </div>
 
-          <div className="flex items-center gap-3 rounded-full bg-surface/90 py-1.5 pr-4 pl-2 shadow-[var(--shadow-card)] backdrop-blur">
-            <span className="grid size-8 place-items-center rounded-full bg-accent-100 text-xs font-semibold text-accent-600">
+          <div className="flex items-center gap-3">
+            <span className="grid size-8 place-items-center rounded-full bg-sky-100 text-xs font-semibold text-sky-700">
               {initials}
             </span>
             <div className="hidden text-left sm:block">
@@ -222,7 +224,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 pb-10 sm:px-6 lg:px-8">
+        <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6 lg:px-8">
           {children}
         </main>
       </div>

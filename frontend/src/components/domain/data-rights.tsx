@@ -64,9 +64,9 @@ export function DataRightsCard() {
 
       {isLoading && <p className="mt-3 text-xs text-muted">Loading previous exports…</p>}
       {exports && exports.length > 0 && (
-        <ul className="mt-4 space-y-2" aria-label="Your data exports">
+        <ul className="mt-4 divide-y divide-line border-y border-line" aria-label="Your data exports">
           {exports.slice(0, 3).map((e) => (
-            <li key={e.id} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-muted/70 px-3 py-2 text-sm">
+            <li key={e.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
               <span>
                 Requested {relativeTime(e.requested_at)}
                 {e.status === "ready" && e.expires_at && (

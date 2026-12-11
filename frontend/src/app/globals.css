@@ -6,6 +6,8 @@
  */
 @theme {
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-sora), var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --ease-snappy: cubic-bezier(0.22, 1, 0.36, 1);
 
   --color-canvas: #f2f8ff;
   --color-canvas-deep: #e2f0ff;
@@ -44,6 +46,10 @@
 @layer base {
   html {
     background: var(--color-canvas);
+  }
+  h1,
+  h2 {
+    font-family: var(--font-display);
   }
   body {
     @apply text-ink antialiased;
@@ -217,6 +223,94 @@
   }
 }
 
+@keyframes shimmer-sweep {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes chart-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scaleY(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px) scaleY(1);
+  }
+}
+
+@keyframes menu-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dialog-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ribbon-sheen {
+  0% {
+    stroke-dashoffset: 100;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ribbon-breathe {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes torus-orbit {
+  0% {
+    stroke-dashoffset: 252;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes line-glint-x {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(450%);
+  }
+}
+
+@keyframes line-glint-y {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(450%);
+  }
+}
+
 @utility animate-float-slow {
   animation: float-slow 6s ease-in-out infinite;
 }
@@ -278,6 +372,52 @@
 
 @utility animate-hotspot-pulse {
   animation: hotspot-pulse 3.2s ease-in-out infinite;
+}
+
+@utility animate-shimmer {
+  background-image: linear-gradient(
+    110deg,
+    #edf5fd 25%,
+    #f8fbff 45%,
+    #e2f0fc 65%,
+    #edf5fd 85%
+  );
+  background-size: 200% 100%;
+  animation: shimmer-sweep 1.6s linear infinite;
+}
+
+@utility animate-chart-rise {
+  transform-origin: center bottom;
+  animation: chart-rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@utility animate-menu-pop {
+  transform-origin: top center;
+  animation: menu-pop 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@utility animate-dialog-pop {
+  animation: dialog-pop 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@utility animate-ribbon-sheen {
+  animation: ribbon-sheen 1.9s linear infinite;
+}
+
+@utility animate-ribbon-breathe {
+  animation: ribbon-breathe 3.2s ease-in-out infinite;
+}
+
+@utility animate-torus-orbit {
+  animation: torus-orbit 2.8s linear infinite;
+}
+
+@utility animate-line-glint-x {
+  animation: line-glint-x 3.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@utility animate-line-glint-y {
+  animation: line-glint-y 3.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

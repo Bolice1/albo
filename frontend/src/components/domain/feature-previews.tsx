@@ -26,13 +26,13 @@ export function FeaturePreviewsCard() {
       <p className="mb-4 text-sm text-ink-soft">
         These features are built but gated until their approval steps are complete. Switch them off to see what real users see today.
       </p>
-      <ul className="grid gap-3 md:grid-cols-2">
+      <ul className="grid gap-x-8 divide-y divide-line border-t border-line md:grid-cols-2">
         {FLAGS.map(({ flag, label, body }) => {
           const on = !!data?.[flag];
           return (
-            <li key={flag} className="flex items-center gap-3 rounded-2xl border border-line bg-surface-muted/70 p-3.5">
+            <li key={flag} className="flex items-center gap-3 py-3.5">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium" id={`flag-${flag}`}>{label}</p>
+                <p className="text-sm font-semibold text-ink" id={`flag-${flag}`}>{label}</p>
                 <p className="text-xs text-muted">{body}</p>
               </div>
               <button
@@ -42,9 +42,9 @@ export function FeaturePreviewsCard() {
                 aria-labelledby={`flag-${flag}`}
                 disabled={!data || set.isPending}
                 onClick={() => set.mutate({ flag, enabled: !on })}
-                className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors", on ? "bg-accent-500" : "bg-line")}
+                className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors", on ? "bg-sky-500" : "bg-line")}
               >
-                <span className={cn("absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow transition-transform", on && "translate-x-5")} />
+                <span className={cn("absolute left-0.5 top-0.5 size-5 rounded-full bg-white transition-transform duration-200", on && "translate-x-5")} />
               </button>
             </li>
           );

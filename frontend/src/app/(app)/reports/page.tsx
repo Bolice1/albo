@@ -3,6 +3,8 @@
 import { PageHeader, Skeleton, StateBlock } from "@/components/domain";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, Card, CardHeader, Field, Segmented, inputClass } from "@/components/ui/primitives";
+import { Reveal, ScrollLine } from "@/components/ui/reveal";
+import { ReportsIcon } from "@/components/ui/section-icons";
 import { useToast } from "@/components/ui/toast";
 import {
   useGrantReportAccess,
@@ -12,7 +14,7 @@ import {
 } from "@/lib/api/hooks";
 import type { Report, ReportFormat } from "@/lib/api/types";
 import { cn, formatDate, relativeTime } from "@/lib/format";
-import { Download, FileText, Info, Share2, Trash2 } from "lucide-react";
+import { Download, Info, Share2, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 const STATUS: Record<Report["status"], { label: string; className: string }> = {
@@ -65,58 +67,61 @@ export default function ReportsPage() {
     <div className="space-y-5">
       <PageHeader title="Reports" description="Private summaries of your information in PDF, HTML, or JSON for a period you choose." />
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
-        <section className="rounded-[var(--radius-panel)] bg-surface/70 p-4 shadow-[var(--shadow-card)] sm:p-5">
-          <h2 className="mb-4 text-sm font-medium text-ink-soft">Your reports</h2>
+      <div className="relative grid gap-8 pt-6 lg:grid-cols-[1fr_360px]">
+        <ScrollLine orientation="horizontal" className="absolute inset-x-0 top-0" />
+        <section>
+          <h2 className="mb-4 inline-flex items-center gap-2.5 text-base font-semibold tracking-tight text-ink">
+            <ReportsIcon /> Your reports
+          </h2>
           {isLoading && <Skeleton className="h-40" />}
           {isError && <StateBlock kind="error" title="We couldn't load your reports" />}
           {data?.length === 0 && <StateBlock kind="empty" title="No reports yet" description="Request one using the form." />}
-          <ul className="space-y-3">
-            {data?.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-4">
-                <span className="grid size-11 place-items-center rounded-xl bg-accent-50 text-accent-600">
-                  <FileText className="size-5" aria-hidden />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-semibold">
-                      {formatDate(r.period_start)} – {formatDate(r.period_end)}
+          <ul className="divide-y divide-line">
+            {data?.map((r, idx) => (
+              <li key={r.id}>
+                <Reveal variant="up" delayMs={idx * 55} className="flex flex-wrap items-center gap-3 py-4">
+                  <ReportsIcon className="size-6 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-ink">
+                        {formatDate(r.period_start)} – {formatDate(r.period_end)}
+                      </p>
+                      <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-700">
+                        {r.format ?? "pdf"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted">
+                      Requested {relativeTime(r.requested_at)}
+                      {(r.shared_with?.length ?? 0) > 0 && ` · Shared with ${r.shared_with?.length}`}
                     </p>
-                    <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-semibold uppercase text-ink-soft">
-                      {r.format ?? "pdf"}
-                    </span>
                   </div>
-                  <p className="text-xs text-muted">
-                    Requested {relativeTime(r.requested_at)}
-                    {(r.shared_with?.length ?? 0) > 0 && ` · Shared with ${r.shared_with?.length}`}
-                  </p>
-                </div>
-                <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", STATUS[r.status].className)}>
-                  {STATUS[r.status].label}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={r.status !== "ready"}
-                  onClick={() => setSharingReportId(r.id)}
-                >
-                  <Share2 /> Share
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={r.status !== "ready"}
-                  aria-label={`Download report ${formatDate(r.period_start)} to ${formatDate(r.period_end)}`}
-                >
-                  <Download /> Download
-                </Button>
+                  <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", STATUS[r.status].className)}>
+                    {STATUS[r.status].label}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={r.status !== "ready"}
+                    onClick={() => setSharingReportId(r.id)}
+                  >
+                    <Share2 /> Share
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={r.status !== "ready"}
+                    aria-label={`Download report ${formatDate(r.period_start)} to ${formatDate(r.period_end)}`}
+                  >
+                    <Download /> Download
+                  </Button>
+                </Reveal>
               </li>
             ))}
           </ul>
         </section>
 
-        <Card className="h-fit">
-          <CardHeader icon={<FileText />} title="Request a report" />
+        <Card className="h-fit lg:border-l lg:border-line lg:pl-8 lg:pt-0">
+          <CardHeader icon={<ReportsIcon />} title="Request a report" />
           <form
             className="space-y-4"
             onSubmit={(e) => {

@@ -1,11 +1,14 @@
 "use client";
 
-import { PageHeader, RiskLevelBadge, Skeleton, StatCard, StateBlock } from "@/components/domain";
+import { PageHeader, RiskLevelBadge, Skeleton, StateBlock } from "@/components/domain";
 import { FeatureGate, PreviewBanner } from "@/components/domain/gated";
+import { CountUp } from "@/components/ui/count-up";
 import { Card, inputClass } from "@/components/ui/primitives";
+import { Reveal, ScrollLine } from "@/components/ui/reveal";
+import { IndicatorIcon, ProviderIcon, ReadinessIcon } from "@/components/ui/section-icons";
 import { useAssignedCitizens } from "@/lib/api/hooks";
 import { formatDate } from "@/lib/format";
-import { ArrowUpRight, ClipboardList, Search, ShieldCheck, TriangleAlert, Users } from "lucide-react";
+import { ArrowUpRight, Search, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -34,10 +37,37 @@ function ProviderContent() {
 
   return (
     <>
-      <div className="grid gap-5 sm:grid-cols-3">
-        <StatCard icon={<Users />} label="Active assignments" value={data?.length ?? "–"} foot="Synthetic" />
-        <StatCard icon={<TriangleAlert />} label="Moderate or high" value={elevated} foot="Latest indicator" />
-        <StatCard icon={<ClipboardList />} label="Limited information" value={limited} foot="Inputs missing or old" />
+      <div className="relative">
+        <ScrollLine orientation="horizontal" />
+        <div className="grid divide-y divide-line py-2 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <Reveal variant="up" className="py-4 sm:pr-6">
+            <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
+              <ProviderIcon className="size-4" /> Active assignments
+            </p>
+            <p className="mt-2 font-[var(--font-display)] text-3xl font-semibold tracking-tight text-ink">
+              {data ? <CountUp value={data.length} /> : "–"}
+            </p>
+            <p className="mt-1 text-xs text-muted">Synthetic</p>
+          </Reveal>
+          <Reveal variant="up" delayMs={70} className="py-4 sm:px-6">
+            <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
+              <IndicatorIcon className="size-4" /> Moderate or high
+            </p>
+            <p className="mt-2 font-[var(--font-display)] text-3xl font-semibold tracking-tight text-ink">
+              <CountUp value={elevated} />
+            </p>
+            <p className="mt-1 text-xs text-muted">Latest indicator</p>
+          </Reveal>
+          <Reveal variant="up" delayMs={140} className="py-4 sm:pl-6">
+            <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
+              <ReadinessIcon className="size-4" /> Limited information
+            </p>
+            <p className="mt-2 font-[var(--font-display)] text-3xl font-semibold tracking-tight text-ink">
+              <CountUp value={limited} />
+            </p>
+            <p className="mt-1 text-xs text-muted">Inputs missing or old</p>
+          </Reveal>
+        </div>
       </div>
 
       <Card>
@@ -45,10 +75,10 @@ function ProviderContent() {
           <div className="relative w-full max-w-xs">
             <label htmlFor="provider-search" className="sr-only">Search assigned people</label>
             <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
-            <input id="provider-search" className={`${inputClass} pl-10`} placeholder="Search by name or area" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input id="provider-search" className={`${inputClass} rounded-full pl-10`} placeholder="Search by name or area" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           <p className="flex items-center gap-1.5 text-xs text-muted">
-            <ShieldCheck className="size-3.5" aria-hidden /> Every view is recorded in the audit log.
+            <ShieldCheck className="size-3.5 text-sky-500" aria-hidden /> Every view is recorded in the audit log.
           </p>
         </div>
 
@@ -58,39 +88,40 @@ function ProviderContent() {
           <StateBlock kind="empty" title="No assigned people" description="People appear here once an administrator assigns them to you and they consent to sharing." />
         )}
 
-        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {shown.map((c) => (
+        <ul className="divide-y divide-line">
+          {shown.map((c, idx) => (
             <li key={c.assignment_id}>
-              <Link
-                href={`/provider/${c.citizen_user_id}`}
-                className="block rounded-2xl border border-line bg-surface-muted/70 p-4 transition-colors hover:bg-accent-50"
-              >
-                <div className="flex items-start gap-3">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-full bg-accent-200 text-sm font-semibold text-accent-600">
-                    {c.display_name.split(" ").pop()}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{c.display_name}</p>
-                    <p className="truncate text-xs text-muted">{c.administrative_area}</p>
+              <Reveal variant="up" delayMs={idx * 55}>
+                <Link
+                  href={`/provider/${c.citizen_user_id}`}
+                  className="group flex flex-wrap items-center justify-between gap-4 py-4 transition-colors hover:bg-sky-50/40"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sky-100 text-xs font-semibold text-sky-700">
+                      {c.display_name.split(" ").pop()}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-ink group-hover:text-sky-700">{c.display_name}</p>
+                      <p className="truncate text-xs text-muted">
+                        {c.administrative_area} · Assigned {formatDate(c.starts_at)}{c.ends_at ? ` · until ${formatDate(c.ends_at)}` : ""}
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {c.allowed_scopes.map((s) => (
+                          <span key={s} className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-800">{SCOPE_LABEL[s]}</span>
+                        ))}
+                      </div>
+                    </div>
                   </div>
-                  <ArrowUpRight className="size-4 text-muted" aria-hidden />
-                </div>
-                <div className="mt-4">
-                  {c.latest_status ? (
-                    <RiskLevelBadge assessment={{ status: c.latest_status, level: c.latest_level }} />
-                  ) : (
-                    <span className="text-xs text-muted">No indicator shared</span>
-                  )}
-                </div>
-                <div className="mt-4 flex flex-wrap gap-1.5">
-                  {c.allowed_scopes.map((s) => (
-                    <span key={s} className="rounded-full bg-surface px-2 py-0.5 text-[11px] text-ink-soft">{SCOPE_LABEL[s]}</span>
-                  ))}
-                </div>
-                <p className="mt-3 text-[11px] text-muted">
-                  Assigned {formatDate(c.starts_at)}{c.ends_at ? ` · until ${formatDate(c.ends_at)}` : ""}
-                </p>
-              </Link>
+                  <div className="flex items-center gap-4">
+                    {c.latest_status ? (
+                      <RiskLevelBadge assessment={{ status: c.latest_status, level: c.latest_level }} />
+                    ) : (
+                      <span className="text-xs text-muted">No indicator shared</span>
+                    )}
+                    <ArrowUpRight className="size-4 text-muted transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-sky-600" aria-hidden />
+                  </div>
+                </Link>
+              </Reveal>
             </li>
           ))}
         </ul>

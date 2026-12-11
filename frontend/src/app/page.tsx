@@ -1,6 +1,7 @@
 import { HeroMotionStage } from "@/components/landing/hero-stage";
 import { InteractiveWorkflowSection, OrbitlyDashboardPreview } from "@/components/landing/landing-showcase";
 import { Logo } from "@/components/shell/sidebar";
+import { Reveal, ScrollProgressBar } from "@/components/ui/reveal";
 import { ChevronRight, HeartPulse, Lock, MapPin, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 
@@ -29,7 +30,8 @@ const GUARANTEES = [
 
 export default function LandingPage() {
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-dvh flex-col overflow-x-clip">
+      <ScrollProgressBar />
       {/* Full-bleed borderless Orbitly-inspired hero in white & sky-blue */}
       <HeroMotionStage>
         <div className="mx-auto max-w-6xl">
@@ -103,29 +105,35 @@ export default function LandingPage() {
       </HeroMotionStage>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-5 sm:px-10">
-        <InteractiveWorkflowSection />
+        <Reveal variant="scale">
+          <InteractiveWorkflowSection />
+        </Reveal>
 
         {/* Continuous flowing kinetic marquee ribbon (borderless) */}
-        <section aria-label="Core principles" className="mt-24 overflow-hidden py-5">
-          <div className="animate-marquee flex w-max gap-10 hover:[animation-play-state:paused]">
-            {[...GUARANTEES, ...GUARANTEES].map(({ icon: Icon, title }, idx) => (
-              <div key={`${title}-${idx}`} className="flex shrink-0 items-center gap-3 text-sm font-semibold text-ink">
-                <span className="grid size-8 place-items-center rounded-full bg-sky-500/15 text-sky-600">
-                  <Icon className="size-4" aria-hidden />
-                </span>
-                <span>{title}</span>
-                <span className="ml-6 text-sky-300" aria-hidden>✦</span>
-              </div>
-            ))}
-          </div>
-        </section>
+        <Reveal variant="left" delayMs={60}>
+          <section aria-label="Core principles" className="mt-24 overflow-hidden py-5">
+            <div className="animate-marquee flex w-max gap-10 hover:[animation-play-state:paused]">
+              {[...GUARANTEES, ...GUARANTEES].map(({ icon: Icon, title }, idx) => (
+                <div key={`${title}-${idx}`} className="flex shrink-0 items-center gap-3 text-sm font-semibold text-ink">
+                  <span className="grid size-8 place-items-center rounded-full bg-sky-500/15 text-sky-600">
+                    <Icon className="size-4" aria-hidden />
+                  </span>
+                  <span>{title}</span>
+                  <span className="ml-6 text-sky-300" aria-hidden>✦</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        </Reveal>
 
-        {/* Unboxed editorial hairline grid */}
+        {/* Unboxed editorial hairline grid (staggered per item on scroll) */}
         <section id="safety" className="mt-20">
           <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
-            {GUARANTEES.map(({ icon: Icon, title, body }) => (
-              <div
+            {GUARANTEES.map(({ icon: Icon, title, body }, idx) => (
+              <Reveal
                 key={title}
+                variant={idx % 2 === 0 ? "up" : "scale"}
+                delayMs={idx * 85}
                 className="group border-t-2 border-sky-200/90 pt-6 transition-colors duration-300 hover:border-sky-500"
               >
                 <span className="inline-flex size-10 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 transition-transform duration-300 group-hover:-translate-y-1 group-hover:bg-sky-500 group-hover:text-white">
@@ -133,13 +141,14 @@ export default function LandingPage() {
                 </span>
                 <h3 className="mt-4 text-base font-semibold text-ink">{title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-ink-soft">{body}</p>
-              </div>
+              </Reveal>
             ))}
           </div>
         </section>
 
         {/* Open floating CTA (no outer box) */}
-        <section className="relative mt-24 py-12 text-center">
+        <Reveal variant="scale" delayMs={80}>
+          <section className="relative mt-24 py-12 text-center">
           <div
             aria-hidden
             className="animate-blob-drift pointer-events-none absolute top-1/2 left-1/2 -z-10 h-44 w-[32rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-sky-300/30 blur-3xl"
@@ -165,6 +174,7 @@ export default function LandingPage() {
             </Link>
           </div>
         </section>
+        </Reveal>
       </main>
 
       <footer className="mx-auto mt-14 w-full max-w-6xl px-5 py-6 text-center text-xs text-muted sm:px-10">

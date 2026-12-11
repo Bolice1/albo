@@ -4,10 +4,10 @@ import { PageHeader } from "@/components/domain";
 import { DataRightsCard } from "@/components/domain/data-rights";
 import { FeaturePreviewsCard } from "@/components/domain/feature-previews";
 import { Button, ButtonLink, Card, CardHeader, Field, inputClass } from "@/components/ui/primitives";
+import { BellPulseIcon, ProviderIcon, ShieldConsentIcon } from "@/components/ui/section-icons";
 import { useToast } from "@/components/ui/toast";
 import { useMe, useUpdateProfile } from "@/lib/api/hooks";
 import { useState } from "react";
-import { Bell, ShieldCheck, User } from "lucide-react";
 
 export default function SettingsPage() {
   const { data: me } = useMe();
@@ -35,7 +35,7 @@ export default function SettingsPage() {
       <PageHeader title="Settings" description="Manage your profile, privacy and account." />
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>
-          <CardHeader icon={<User />} title="Profile" />
+          <CardHeader icon={<ProviderIcon />} title="Profile" />
           <form className="space-y-4" onSubmit={onSaveProfile}>
             <Field id="display-name" label="Display name">
               <input id="display-name" name="display_name" maxLength={80} required className={inputClass} defaultValue={me?.display_name} key={me?.display_name} />
@@ -54,12 +54,12 @@ export default function SettingsPage() {
 
         <div className="grid gap-5">
           <Card>
-            <CardHeader icon={<ShieldCheck />} title="Consent & privacy" />
+            <CardHeader icon={<ShieldConsentIcon />} title="Consent & privacy" />
             <p className="mb-4 text-sm text-ink-soft">Review what Albo may use your information for and withdraw at any time.</p>
             <ButtonLink href="/settings/consent" variant="secondary">Manage consent</ButtonLink>
           </Card>
           <Card>
-            <CardHeader icon={<Bell />} title="Notifications" />
+            <CardHeader icon={<BellPulseIcon />} title="Notifications" />
             <p className="mb-4 text-sm text-ink-soft">Choose reminders, channels and quiet hours.</p>
             <ButtonLink href="/settings/notifications" variant="secondary">Notification settings</ButtonLink>
           </Card>

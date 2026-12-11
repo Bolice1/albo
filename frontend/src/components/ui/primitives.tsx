@@ -1,15 +1,16 @@
+import { Reveal, ScrollLine } from "@/components/ui/reveal";
 import { cn } from "@/lib/format";
 import Link from "next/link";
 import { forwardRef } from "react";
 
 /* --------------------------------- Card ---------------------------------- */
 
-export function Card({ className, ...props }: React.HTMLAttributes<HTMLElement>) {
+export function Card({ className, children, ...props }: React.HTMLAttributes<HTMLElement>) {
   return (
-    <section
-      className={cn("rounded-[var(--radius-card)] bg-surface/85 p-5 shadow-[var(--shadow-card)] backdrop-blur", className)}
-      {...props}
-    />
+    <Reveal as="section" className={cn("relative py-5", className)} {...props}>
+      <ScrollLine orientation="horizontal" className="absolute inset-x-0 top-0" />
+      {children}
+    </Reveal>
   );
 }
 
@@ -26,8 +27,8 @@ export function CardHeader({
 }) {
   return (
     <header className={cn("mb-4 flex items-center justify-between gap-3", className)}>
-      <h2 className="flex items-center gap-2 text-sm font-medium text-ink-soft">
-        {icon && <span className="text-muted [&>svg]:size-4" aria-hidden>{icon}</span>}
+      <h2 className="flex items-center gap-2.5 text-base font-semibold tracking-tight text-ink">
+        {icon && <span className="text-sky-600 [&>svg]:size-5" aria-hidden>{icon}</span>}
         {title}
       </h2>
       {action}
@@ -54,7 +55,7 @@ const sizes: Record<Size, string> = {
 
 export function buttonClass(variant: Variant = "primary", size: Size = "md", className?: string) {
   return cn(
-    "inline-flex items-center justify-center gap-2 rounded-full font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 [&>svg]:size-4",
+    "inline-flex items-center justify-center gap-2 rounded-full font-medium transition-all duration-200 ease-[var(--ease-snappy)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 [&>svg]:size-4",
     variants[variant],
     sizes[size],
     className,
@@ -100,7 +101,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cn(
-        "relative inline-flex size-10 items-center justify-center rounded-full bg-surface text-ink-soft shadow-[var(--shadow-card)] transition-colors hover:bg-accent-50 [&>svg]:size-[18px]",
+        "relative inline-flex size-10 items-center justify-center rounded-full border border-line bg-white text-ink-soft transition-all duration-200 ease-[var(--ease-snappy)] hover:bg-accent-50 active:scale-95 [&>svg]:size-[18px]",
         className,
       )}
       {...props}
@@ -138,7 +139,7 @@ export function Segmented<T extends string>({
   label: string;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="inline-flex rounded-full bg-surface-muted p-1">
+    <div role="tablist" aria-label={label} className="inline-flex rounded-full border border-line bg-surface-muted/70 p-1">
       {options.map((o) => (
         <button
           key={o.value}
@@ -147,8 +148,10 @@ export function Segmented<T extends string>({
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "rounded-full px-4 py-1.5 text-sm text-muted transition-colors",
-            value === o.value && "bg-surface text-ink shadow-[var(--shadow-card)]",
+            "rounded-full px-4 py-1.5 text-sm text-muted transition-all duration-200 ease-[var(--ease-snappy)] active:scale-[0.97]",
+            value === o.value
+              ? "bg-white font-semibold text-sky-700 ring-1 ring-sky-200/80"
+              : "hover:text-ink",
           )}
         >
           {o.label}
@@ -173,9 +176,9 @@ export function Progress({
   className?: string;
 }) {
   const toneClass = {
-    accent: "bg-accent-300",
-    moderate: "bg-[#f3c06b]",
-    high: "bg-[#ef8f8f]",
+    accent: "bg-gradient-to-r from-sky-400 to-sky-600",
+    moderate: "bg-sky-500",
+    high: "bg-high",
     neutral: "bg-neutral/40",
     white: "bg-white",
   }[tone];
@@ -187,9 +190,9 @@ export function Progress({
       aria-valuenow={pct}
       aria-valuemin={0}
       aria-valuemax={100}
-      className={cn("hatched h-2.5 w-full overflow-hidden rounded-full", className)}
+      className={cn("h-2 w-full overflow-hidden rounded-full bg-sky-100/80", className)}
     >
-      <div className={cn("h-full rounded-full transition-[width]", toneClass)} style={{ width: `${pct}%` }} />
+      <div className={cn("h-full rounded-full transition-[width] duration-500 ease-[var(--ease-snappy)]", toneClass)} style={{ width: `${pct}%` }} />
     </div>
   );
 }

@@ -76,11 +76,11 @@ function Overview({ citizenId }: { citizenId: string }) {
           ) : data.risk_assessments.length === 0 ? (
             <StateBlock kind="empty" title="No indicators yet" />
           ) : (
-            <ul className="space-y-3">
+            <ul className="divide-y divide-line">
               {data.risk_assessments.map((a) => (
-                <li key={a.id} className="rounded-2xl border border-line bg-surface-muted/70 p-4">
+                <li key={a.id} className="py-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-medium">{formatUseCaseLabel(a.use_case)}</p>
+                    <p className="font-semibold text-ink">{formatUseCaseLabel(a.use_case)}</p>
                     <RiskLevelBadge assessment={a} />
                   </div>
                   <p className="mt-1 text-xs text-muted">
@@ -207,10 +207,10 @@ function FollowUps({
           <div>
             <p className="mb-2 text-xs font-medium text-muted">History</p>
             {followUps.length === 0 && <StateBlock kind="empty" title="No follow-ups yet" className="py-6" />}
-            <ol className="space-y-3">
+            <ol className="divide-y divide-line">
               {followUps.map((f) => (
-                <li key={f.id} className="rounded-2xl border border-line bg-surface-muted/70 p-3.5">
-                  <p className="flex items-center justify-between text-sm font-medium">
+                <li key={f.id} className="py-3.5">
+                  <p className="flex items-center justify-between text-sm font-semibold text-ink">
                     {ACTIONS[f.action_type]}
                     <span className="text-[11px] font-normal text-muted">{relativeTime(f.created_at)}</span>
                   </p>

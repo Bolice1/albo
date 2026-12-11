@@ -3,6 +3,7 @@
 import { PageHeader, Skeleton, StateBlock, StatCard } from "@/components/domain";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, Card, CardHeader, Field, inputClass } from "@/components/ui/primitives";
+import { Reveal, ScrollLine } from "@/components/ui/reveal";
 import { useToast } from "@/components/ui/toast";
 import {
   useAdminAccounts,
@@ -280,47 +281,52 @@ function AdminDashboardView() {
       )}
 
       {tab === "accounts" && (
-        <section className="space-y-3 rounded-[var(--radius-panel)] bg-surface/80 p-4 shadow-[var(--shadow-card)] sm:p-5">
+        <section className="relative pt-2">
+          <ScrollLine orientation="horizontal" className="absolute inset-x-0 top-0" />
           {accLoading && <Skeleton className="h-44" />}
-          {accounts?.map((acc) => (
-            <div
-              key={acc.id}
-              className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-surface p-4"
-            >
-              <div>
-                <div className="flex items-center gap-2">
-                  <p className="font-semibold text-ink">{acc.display_name}</p>
-                  <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-medium", STATUS_BADGE[acc.status])}>
-                    {acc.status}
-                  </span>
+          <div className="divide-y divide-line">
+            {accounts?.map((acc, idx) => (
+              <Reveal
+                key={acc.id}
+                variant="up"
+                delayMs={idx * 45}
+                className="flex flex-wrap items-center justify-between gap-4 py-4"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="font-semibold text-ink">{acc.display_name}</p>
+                    <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-semibold", STATUS_BADGE[acc.status])}>
+                      {acc.status}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted">@{acc.handle} · Created {formatDate(acc.created_at)}</p>
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {ALL_ROLES.map((role) => {
+                      const has = acc.roles.includes(role);
+                      return (
+                        <button
+                          key={role}
+                          type="button"
+                          onClick={() => onToggleRole(acc.id, role, has)}
+                          className={cn(
+                            "rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-all duration-200 active:scale-95",
+                            has
+                              ? "bg-sky-500 text-white hover:bg-sky-600"
+                              : "bg-sky-50/70 text-muted hover:bg-sky-100 hover:text-ink",
+                          )}
+                        >
+                          {has ? `✓ ${role}` : `+ ${role}`}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <p className="text-xs text-muted">@{acc.handle} · Created {formatDate(acc.created_at)}</p>
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {ALL_ROLES.map((role) => {
-                    const has = acc.roles.includes(role);
-                    return (
-                      <button
-                        key={role}
-                        type="button"
-                        onClick={() => onToggleRole(acc.id, role, has)}
-                        className={cn(
-                          "rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors",
-                          has
-                            ? "bg-accent-500 text-white hover:bg-accent-600"
-                            : "bg-surface-muted text-muted hover:bg-accent-50 hover:text-ink",
-                        )}
-                      >
-                        {has ? `✓ ${role}` : `+ ${role}`}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <Button size="sm" variant="secondary" onClick={() => onToggleStatus(acc.id, acc.status)}>
-                {acc.status === "active" ? "Suspend" : "Activate"}
-              </Button>
-            </div>
-          ))}
+                <Button size="sm" variant="secondary" onClick={() => onToggleStatus(acc.id, acc.status)}>
+                  {acc.status === "active" ? "Suspend" : "Activate"}
+                </Button>
+              </Reveal>
+            ))}
+          </div>
         </section>
       )}
 
@@ -347,43 +353,48 @@ function AdminDashboardView() {
       )}
 
       {tab === "assignments" && (
-        <section className="space-y-3 rounded-[var(--radius-panel)] bg-surface/80 p-4 shadow-[var(--shadow-card)] sm:p-5">
+        <section className="relative pt-2">
+          <ScrollLine orientation="horizontal" className="absolute inset-x-0 top-0" />
           {asgLoading && <Skeleton className="h-36" />}
           {assignments?.length === 0 && (
             <StateBlock kind="empty" title="No provider assignments" description="Create a scoped assignment to connect a provider." />
           )}
-          {assignments?.map((asg) => (
-            <div
-              key={asg.id}
-              className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-surface p-4"
-            >
-              <div>
-                <div className="flex items-center gap-2">
-                  <p className="font-semibold text-ink">{asg.provider_name} → @{asg.citizen_handle}</p>
-                  <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-medium", STATUS_BADGE[asg.status])}>
-                    {asg.status}
-                  </span>
+          <div className="divide-y divide-line">
+            {assignments?.map((asg, idx) => (
+              <Reveal
+                key={asg.id}
+                variant="up"
+                delayMs={idx * 45}
+                className="flex flex-wrap items-center justify-between gap-4 py-4"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="font-semibold text-ink">{asg.provider_name} → @{asg.citizen_handle}</p>
+                    <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-semibold", STATUS_BADGE[asg.status])}>
+                      {asg.status}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted">
+                    {asg.organization_name} · Scopes: {asg.allowed_scopes.join(", ")}
+                  </p>
                 </div>
-                <p className="text-xs text-muted">
-                  {asg.organization_name} · Scopes: {asg.allowed_scopes.join(", ")}
-                </p>
-              </div>
-              {asg.status === "active" && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="text-high hover:bg-high-bg"
-                  onClick={() =>
-                    endAssignment.mutate(asg.id, {
-                      onSuccess: () => notify({ tone: "info", title: "Assignment ended" }),
-                    })
-                  }
-                >
-                  End assignment
-                </Button>
-              )}
-            </div>
-          ))}
+                {asg.status === "active" && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-high hover:bg-high-bg"
+                    onClick={() =>
+                      endAssignment.mutate(asg.id, {
+                        onSuccess: () => notify({ tone: "info", title: "Assignment ended" }),
+                      })
+                    }
+                  >
+                    End assignment
+                  </Button>
+                )}
+              </Reveal>
+            ))}
+          </div>
         </section>
       )}
 
@@ -425,27 +436,32 @@ function AdminDashboardView() {
       )}
 
       {tab === "audit" && (
-        <section className="space-y-2 rounded-[var(--radius-panel)] bg-surface/80 p-4 shadow-[var(--shadow-card)] sm:p-5">
+        <section className="relative pt-2">
+          <ScrollLine orientation="horizontal" className="absolute inset-x-0 top-0" />
           {audLoading && <Skeleton className="h-44" />}
-          {auditEvents?.map((ev) => (
-            <div
-              key={ev.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm"
-            >
-              <div>
-                <p className="font-medium text-ink">{ev.event_type}</p>
-                <p className="text-xs text-muted">
-                  Actor: {ev.actor_role} · Target: {ev.target_type} · {ev.request_id}
-                </p>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-medium", STATUS_BADGE[ev.outcome])}>
-                  {ev.outcome}
-                </span>
-                <span className="text-xs text-muted">{relativeTime(ev.occurred_at)}</span>
-              </div>
-            </div>
-          ))}
+          <div className="divide-y divide-line">
+            {auditEvents?.map((ev, idx) => (
+              <Reveal
+                key={ev.id}
+                variant="up"
+                delayMs={idx * 35}
+                className="flex flex-wrap items-center justify-between gap-3 py-3.5 text-sm"
+              >
+                <div>
+                  <p className="font-semibold text-ink">{ev.event_type}</p>
+                  <p className="text-xs text-muted">
+                    Actor: {ev.actor_role} · Target: {ev.target_type} · {ev.request_id}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-semibold", STATUS_BADGE[ev.outcome])}>
+                    {ev.outcome}
+                  </span>
+                  <span className="text-xs text-muted">{relativeTime(ev.occurred_at)}</span>
+                </div>
+              </Reveal>
+            ))}
+          </div>
         </section>
       )}
 

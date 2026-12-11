@@ -2,6 +2,8 @@
 
 import { PageHeader, Skeleton, StateBlock } from "@/components/domain";
 import { Button, ButtonLink, Card, Segmented } from "@/components/ui/primitives";
+import { Reveal } from "@/components/ui/reveal";
+import { BellPulseIcon } from "@/components/ui/section-icons";
 import { useToast } from "@/components/ui/toast";
 import { useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications } from "@/lib/api/hooks";
 import type { NotificationItem } from "@/lib/api/types";
@@ -67,34 +69,37 @@ export default function NotificationsPage() {
             description="We'll show reminders and updates here."
           />
         )}
-        <ul className="space-y-2">
-          {shown.map((n) => {
+        <ul className="divide-y divide-line">
+          {shown.map((n, idx) => {
             const c = CATEGORY[n.category];
             return (
-              <li
-                key={n.id}
-                className={cn(
-                  "flex items-start gap-3 rounded-2xl border p-4",
-                  n.read_at ? "border-line bg-surface-muted/50" : "border-accent-200 bg-accent-50/70",
-                )}
-              >
-                <span className={cn("grid size-10 shrink-0 place-items-center rounded-full [&>svg]:size-4", c.className)} aria-hidden>
-                  {c.icon}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 font-medium">
-                    {n.title}
-                    <span className="text-[11px] font-normal text-muted">{c.label}</span>
-                    {!n.read_at && <span className="rounded-full bg-accent-500 px-2 py-0.5 text-[10px] font-semibold text-white">New</span>}
-                  </p>
-                  <p className="mt-0.5 text-sm text-ink-soft">{n.body}</p>
-                  <p className="mt-1 text-xs text-muted">{relativeTime(n.created_at)}</p>
-                </div>
-                {!n.read_at && (
-                  <Button variant="ghost" size="sm" onClick={() => markRead.mutate(n.id)}>
-                    Mark read
-                  </Button>
-                )}
+              <li key={n.id}>
+                <Reveal
+                  variant="up"
+                  delayMs={idx * 45}
+                  className={cn(
+                    "flex items-start gap-3.5 border-l-2 py-4 pl-3.5 pr-2 transition-colors",
+                    n.read_at ? "border-transparent" : "border-sky-500 bg-sky-50/40",
+                  )}
+                >
+                  <span className={cn("grid size-9 shrink-0 place-items-center rounded-full [&>svg]:size-4", c.className)} aria-hidden>
+                    {n.category === "reminder" ? <BellPulseIcon className="size-4" /> : c.icon}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">
+                      {n.title}
+                      <span className="text-[11px] font-normal text-muted">{c.label}</span>
+                      {!n.read_at && <span className="rounded-full bg-sky-500 px-2 py-0.5 text-[10px] font-semibold text-white">New</span>}
+                    </p>
+                    <p className="mt-0.5 text-sm text-ink-soft">{n.body}</p>
+                    <p className="mt-1 text-xs text-muted">{relativeTime(n.created_at)}</p>
+                  </div>
+                  {!n.read_at && (
+                    <Button variant="ghost" size="sm" onClick={() => markRead.mutate(n.id)}>
+                      Mark read
+                    </Button>
+                  )}
+                </Reveal>
               </li>
             );
           })}
