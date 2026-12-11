@@ -86,8 +86,8 @@ export function FormAlert({ children, tone = "error" }: { children: React.ReactN
     <div
       role={tone === "error" ? "alert" : "status"}
       className={cn(
-        "flex items-start gap-2.5 rounded-2xl border bg-surface/95 px-3.5 py-2.5 text-sm shadow-[var(--shadow-card)]",
-        tone === "error" ? "border-high/25 text-ink" : "border-low/25 text-ink",
+        "flex items-start gap-2.5 rounded-r-xl border-l-[3px] px-3.5 py-2.5 text-sm",
+        tone === "error" ? "border-l-high bg-high-bg/50 text-ink" : "border-l-low bg-low-bg/50 text-ink",
       )}
     >
       <Icon

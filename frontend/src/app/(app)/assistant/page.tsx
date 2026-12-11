@@ -3,11 +3,13 @@
 import { Skeleton, StateBlock } from "@/components/domain";
 import { CrisisCard, FeatureGate, PreviewBanner } from "@/components/domain/gated";
 import { Button, ButtonLink } from "@/components/ui/primitives";
+import { ScrollLine } from "@/components/ui/reveal";
+import { AssistantIcon } from "@/components/ui/section-icons";
 import { ApiRequestError, ASSISTANT_MAX_CHARS } from "@/lib/api/client";
 import { useConversations, useCreateConversation, useRiskAssessments, useSendAssistantMessage } from "@/lib/api/hooks";
 import type { AssistantActionCode, AssistantTurn } from "@/lib/api/types";
 import { cn, relativeTime } from "@/lib/format";
-import { ArrowUp, Bot, MessageCirclePlus, Sparkles } from "lucide-react";
+import { ArrowUp, MessageCirclePlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 const SUGGESTIONS = ["What does my indicator mean?", "How can I sleep better?", "I've been feeling stressed lately", "Where can I find a clinic?"];
@@ -50,9 +52,10 @@ function AssistantContent() {
   }
 
   return (
-    <div className="grid h-[calc(100dvh-12rem)] min-h-[520px] gap-5 lg:grid-cols-[300px_1fr]">
-      <aside className="hidden flex-col rounded-[var(--radius-card)] bg-surface/85 p-4 shadow-[var(--shadow-card)] lg:flex">
-        <Button onClick={newConversation} disabled={createConv.isPending} className="w-full">
+    <div className="relative grid h-[calc(100dvh-12rem)] min-h-[520px] pt-4 lg:grid-cols-[280px_1fr]">
+      <ScrollLine orientation="horizontal" className="absolute inset-x-0 top-0" />
+      <aside className="hidden flex-col py-3 pr-5 lg:flex">
+        <Button variant="accent" onClick={newConversation} disabled={createConv.isPending} className="w-full">
           <MessageCirclePlus /> New conversation
         </Button>
         {consentMissing && (
@@ -60,9 +63,9 @@ function AssistantContent() {
             The assistant needs your consent. <a href="/settings/consent" className="underline">Manage consent</a>
           </p>
         )}
-        <p className="mb-2 mt-5 px-1 text-xs font-medium text-muted">Recent</p>
+        <p className="mb-2 mt-5 px-1 text-xs font-semibold text-ink-soft">Recent</p>
         {isLoading && <Skeleton className="h-32" />}
-        <ul className="space-y-1.5 overflow-y-auto">
+        <ul className="divide-y divide-line overflow-y-auto">
           {conversations?.map((c) => (
             <li key={c.id}>
               <button
@@ -70,11 +73,11 @@ function AssistantContent() {
                 onClick={() => setActiveId(c.id)}
                 aria-current={c.id === active?.id ? "true" : undefined}
                 className={cn(
-                  "w-full rounded-2xl border px-3.5 py-3 text-left transition-colors",
-                  c.id === active?.id ? "border-accent-300 bg-accent-50" : "border-transparent hover:bg-surface-muted",
+                  "w-full border-l-2 px-3 py-3 text-left transition-all duration-200",
+                  c.id === active?.id ? "border-sky-500 bg-sky-50/70" : "border-transparent hover:bg-sky-50/30",
                 )}
               >
-                <p className="truncate text-sm font-medium">{c.title}</p>
+                <p className="truncate text-sm font-semibold text-ink">{c.title}</p>
                 <p className="text-xs text-muted">{c.last_message_at ? relativeTime(c.last_message_at) : "No messages yet"}</p>
               </button>
             </li>
@@ -83,12 +86,13 @@ function AssistantContent() {
         <p className="mt-auto pt-4 text-[11px] text-muted">Conversations are kept for a short time and never used to train AI models.</p>
       </aside>
 
-      <section className="flex min-h-0 flex-col rounded-[var(--radius-card)] bg-surface/85 shadow-[var(--shadow-card)]">
+      <section className="relative flex min-h-0 flex-col lg:pl-6">
+        <ScrollLine orientation="vertical" className="absolute inset-y-0 left-0 hidden lg:block" />
         {error && <StateBlock kind="unavailable" title="The assistant is unavailable" description="Please try again shortly." className="m-auto" />}
         {!error && !active && !isLoading && (
           <div className="m-auto max-w-sm text-center">
             <StateBlock kind="empty" title="Start a conversation" description="Ask about your indicator, sleep, stress or finding care." />
-            <Button onClick={newConversation} disabled={createConv.isPending}>
+            <Button variant="accent" onClick={newConversation} disabled={createConv.isPending}>
               <MessageCirclePlus /> New conversation
             </Button>
           </div>
@@ -124,12 +128,10 @@ function Chat({ conversationId, turns, onNew }: { conversationId: string; turns:
 
   return (
     <>
-      <header className="flex items-center gap-3 border-b border-line px-5 py-4">
-        <span className="grid size-10 place-items-center rounded-full bg-gradient-to-br from-accent-300 to-accent-500 text-white">
-          <Bot className="size-5" aria-hidden />
-        </span>
+      <header className="flex items-center gap-3 border-b border-line pb-4 pt-2">
+        <AssistantIcon className="size-7" />
         <div className="min-w-0 flex-1">
-          <h1 className="font-semibold">Albo assistant</h1>
+          <h1 className="font-[var(--font-display)] text-lg font-semibold text-ink">Albo assistant</h1>
           <p className="text-xs text-muted">AI support tool · not a doctor or emergency service</p>
         </div>
         <Button variant="secondary" size="sm" onClick={onNew} className="lg:hidden">
@@ -137,11 +139,11 @@ function Chat({ conversationId, turns, onNew }: { conversationId: string; turns:
         </Button>
       </header>
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5" aria-live="polite">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto py-5" aria-live="polite">
         {turns.length === 0 && !pending && (
           <div className="py-8 text-center">
-            <Sparkles className="mx-auto size-6 text-accent-500" aria-hidden />
-            <p className="mt-3 font-medium">Hi, I&apos;m Albo&apos;s AI support tool.</p>
+            <AssistantIcon className="mx-auto size-9" />
+            <p className="mt-3 font-[var(--font-display)] font-semibold text-ink">Hi, I&apos;m Albo&apos;s AI support tool.</p>
             <p className="mx-auto mt-1 max-w-md text-sm text-muted">
               I can explain your indicators and share general preventive guidance. I can&apos;t diagnose, prescribe, or help in an emergency.
             </p>
@@ -236,11 +238,9 @@ function Message({ turn, latestAssessmentId }: { turn: AssistantTurn; latestAsse
   if (turn.crisis_escalation) return <CrisisCard card={turn.crisis_escalation} />;
   return (
     <div className="flex gap-3">
-      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent-100 text-accent-600" aria-hidden>
-        <Bot className="size-4" />
-      </span>
+      <AssistantIcon className="mt-1 size-6 shrink-0" />
       <div className="max-w-[85%]">
-        <div className={cn("rounded-2xl rounded-tl-md px-4 py-3 text-sm", turn.response_type === "refusal" ? "border border-accent-200/80 bg-surface shadow-[var(--shadow-card)]" : "bg-surface-muted")}>
+        <div className={cn("px-4 py-3 text-sm", turn.response_type === "refusal" ? "border-l-[3px] border-sky-500 bg-sky-50/50" : "rounded-2xl rounded-tl-md bg-surface-muted")}>
           <p className="whitespace-pre-wrap">{turn.text}</p>
           {turn.rule_model_version && (
             <p className="mt-2 text-[11px] text-muted">Based on your indicator · {turn.rule_model_version}</p>

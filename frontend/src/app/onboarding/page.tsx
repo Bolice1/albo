@@ -3,6 +3,7 @@
 import { FormAlert } from "@/components/auth/password-input";
 import { Logo } from "@/components/shell/sidebar";
 import { Button, ButtonLink, Field, inputClass } from "@/components/ui/primitives";
+import { ScrollLine } from "@/components/ui/reveal";
 import { Skeleton } from "@/components/domain";
 import { api } from "@/lib/api/client";
 import { useConsentPurposes, useFeatures, useUpdateProfile } from "@/lib/api/hooks";
@@ -111,7 +112,8 @@ export default function OnboardingPage() {
         </p>
       </nav>
 
-      <main id="main" className="mt-6 flex-1 rounded-[var(--radius-panel)] bg-surface/85 p-6 shadow-[var(--shadow-card)] backdrop-blur sm:p-10">
+      <main id="main" className="relative mt-6 flex-1 pt-8">
+        <ScrollLine orientation="horizontal" className="absolute inset-x-0 top-0" />
         {step === 0 && <AboutStep />}
         {step === 1 && <DataStep />}
         {step === 2 && (
@@ -188,10 +190,10 @@ function StepTitle({ icon, title, lead }: { icon: React.ReactNode; title: string
 
 function InfoList({ items }: { items: { icon: React.ReactNode; title: string; body: string }[] }) {
   return (
-    <ul className="mt-8 grid gap-3 sm:grid-cols-2">
+    <ul className="mt-8 grid gap-x-8 gap-y-2 sm:grid-cols-2">
       {items.map((i) => (
-        <li key={i.title} className="rounded-2xl border border-line bg-surface-muted/70 p-4">
-          <p className="flex items-center gap-2 font-medium [&>svg]:size-4 [&>svg]:text-accent-600">
+        <li key={i.title} className="border-t border-line py-4">
+          <p className="flex items-center gap-2 font-semibold text-ink [&>svg]:size-4 [&>svg]:text-sky-600">
             {i.icon}
             {i.title}
           </p>

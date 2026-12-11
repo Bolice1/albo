@@ -10,10 +10,10 @@ import { FlaskConical, LifeBuoy, MapPin, Phone } from "lucide-react";
 /** Marks a screen as a gated preview (ADR-017, ADR-019). */
 export function PreviewBanner({ children, phase = "gated" }: { children?: React.ReactNode; phase?: "gated" | "later" }) {
   return (
-    <div className="flex items-start gap-3 rounded-2xl border border-accent-200 bg-accent-50 px-4 py-3 text-sm">
-      <FlaskConical className="mt-0.5 size-4 shrink-0 text-accent-600" aria-hidden />
+    <div className="flex items-start gap-3 border-l-[3px] border-sky-500 bg-sky-50/60 px-4 py-3 text-sm">
+      <FlaskConical className="mt-0.5 size-4 shrink-0 text-sky-600" aria-hidden />
       <p className="text-ink-soft">
-        <span className="font-medium text-ink">{phase === "later" ? "Later-phase preview." : "Preview feature."}</span>{" "}
+        <span className="font-semibold text-ink">{phase === "later" ? "Later-phase preview." : "Preview feature."}</span>{" "}
         {children ??
           (phase === "later"
             ? "This shows a planned capability using synthetic data. It isn't available yet."
@@ -34,7 +34,7 @@ export function FeatureGate({ flag, name, children }: { flag: keyof FeatureFlags
         title={`${name} isn't available yet`}
         description="This feature is switched off. It will appear once it's approved."
         action={<ButtonLink href="/dashboard" variant="secondary" size="sm">Back to dashboard</ButtonLink>}
-        className="rounded-[var(--radius-card)] bg-surface/85 py-16"
+        className="border-t border-line py-16"
       />
     );
   }
@@ -47,19 +47,19 @@ export function CrisisCard({ card, className }: { card: CrisisEscalationCard; cl
     <section
       role="alert"
       aria-labelledby="crisis-headline"
-      className={cn("rounded-[var(--radius-card)] border-2 border-high/30 bg-high-bg p-5", className)}
+      className={cn("border-l-4 border-high bg-high-bg/70 p-5", className)}
     >
-      <h2 id="crisis-headline" className="flex items-center gap-2 text-lg font-semibold text-ink">
+      <h2 id="crisis-headline" className="flex items-center gap-2 font-[var(--font-display)] text-lg font-semibold text-ink">
         <LifeBuoy className="size-5 text-high" aria-hidden /> {card.headline}
       </h2>
       <p className="mt-2 text-sm text-ink-soft">{card.message}</p>
 
-      <ul className="mt-4 space-y-2">
+      <ul className="mt-4 divide-y divide-high/15 border-y border-high/15">
         {card.emergency_contacts.map((c) => (
-          <li key={c.code} className="flex items-center gap-3 rounded-xl bg-surface px-4 py-3">
+          <li key={c.code} className="flex items-center gap-3 py-3">
             <Phone className="size-4 shrink-0 text-high" aria-hidden />
             <div className="min-w-0">
-              <p className="text-sm font-medium">{c.label}</p>
+              <p className="text-sm font-semibold text-ink">{c.label}</p>
               <p className="text-xs text-muted">{c.contact_reference}</p>
             </div>
           </li>
@@ -68,13 +68,13 @@ export function CrisisCard({ card, className }: { card: CrisisEscalationCard; cl
 
       {card.verified_facilities.length > 0 && (
         <>
-          <p className="mt-4 text-xs font-medium uppercase tracking-wide text-muted">Nearby care</p>
-          <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+          <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted">Nearby care</p>
+          <ul className="mt-2 grid gap-x-6 divide-y divide-line sm:grid-cols-2 sm:divide-y-0">
             {card.verified_facilities.map((f) => (
-              <li key={f.id} className="flex items-start gap-3 rounded-xl bg-surface px-4 py-3">
-                <MapPin className="mt-0.5 size-4 shrink-0 text-accent-600" aria-hidden />
+              <li key={f.id} className="flex items-start gap-3 border-b border-line py-3">
+                <MapPin className="mt-0.5 size-4 shrink-0 text-sky-600" aria-hidden />
                 <div className="min-w-0">
-                  <p className="text-sm font-medium">{f.name}</p>
+                  <p className="text-sm font-semibold text-ink">{f.name}</p>
                   <p className="text-xs text-muted">{f.address}</p>
                   {f.contact && <p className="text-xs text-muted">{f.contact}</p>}
                 </div>

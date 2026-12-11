@@ -4,10 +4,12 @@ import { Skeleton, StateBlock } from "@/components/domain";
 import { FacilityMap } from "@/components/domain/facility-map";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, Field, Segmented, inputClass } from "@/components/ui/primitives";
+import { ScrollLine } from "@/components/ui/reveal";
+import { CareMapIcon, ProviderIcon } from "@/components/ui/section-icons";
 import { useCreateReferral, useFacilities, useProviders } from "@/lib/api/hooks";
 import type { Facility } from "@/lib/api/types";
 import { cn, relativeTime } from "@/lib/format";
-import { AlertTriangle, ArrowUpRight, Building2, Phone, Search, Stethoscope } from "lucide-react";
+import { ArrowUpRight, Clock, Phone, Search } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 
 const STALE_AFTER_DAYS = 90;
@@ -27,10 +29,12 @@ export default function FindCarePage() {
   const older = data?.filter(isStale) ?? [];
 
   return (
-    <div className="grid gap-5 lg:h-[calc(100dvh-7rem)] lg:grid-cols-[minmax(320px,420px)_1fr]">
-      <section className="flex min-h-0 flex-col rounded-[var(--radius-panel)] bg-surface/85 p-5 shadow-[var(--shadow-card)]">
+    <div className="relative grid gap-6 lg:h-[calc(100dvh-7rem)] lg:grid-cols-[minmax(320px,420px)_1fr]">
+      <section className="flex min-h-0 flex-col py-1 lg:pr-6">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h1 className="text-xl font-semibold">Find care</h1>
+          <h1 className="inline-flex items-center gap-2.5 font-[var(--font-display)] text-xl font-semibold tracking-tight text-ink">
+            <CareMapIcon /> Find care
+          </h1>
           <Segmented<"facilities" | "providers">
             label="Care directory"
             value={directory}
@@ -76,23 +80,21 @@ export default function FindCarePage() {
               )}
             </>
           ) : (
-            <ul className="space-y-2.5">
+            <ul className="divide-y divide-line border-t border-line">
               {providersLoading && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-20" />)}
               {providers?.length === 0 && (
                 <StateBlock kind="empty" title="No providers match your search" description="Try a different specialty or area." />
               )}
               {providers?.map((p) => (
-                <li key={p.id} className="rounded-2xl border border-line bg-surface p-3.5">
+                <li key={p.id} className="py-3.5">
                   <div className="flex items-start gap-3">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent-50 text-accent-600">
-                      <Stethoscope className="size-4" aria-hidden />
-                    </span>
+                    <ProviderIcon className="mt-0.5 size-5" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <p className="truncate text-sm font-semibold text-ink">{p.display_name}</p>
                         <span
                           className={cn(
-                            "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium",
+                            "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold",
                             p.accepting_referrals ? "bg-low-bg text-low" : "bg-neutral-bg text-neutral",
                           )}
                         >
@@ -114,23 +116,25 @@ export default function FindCarePage() {
           )}
         </div>
 
-        <div className="mt-4 border-t border-line pt-4">
+        <div className="relative mt-4 pt-4">
+          <ScrollLine orientation="horizontal" className="absolute inset-x-0 top-0" />
           {selected ? (
             <dl className="mb-4 space-y-1.5 text-xs">
-              <div className="flex justify-between gap-4"><dt className="text-muted">Address</dt><dd className="text-right">{selected.address}</dd></div>
-              <div className="flex justify-between gap-4"><dt className="text-muted">Contact</dt><dd>{selected.contact ?? "Not listed"}</dd></div>
-              <div className="flex justify-between gap-4"><dt className="text-muted">Source</dt><dd>{selected.source} · {relativeTime(selected.last_verified_at)}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-muted">Address</dt><dd className="text-right font-medium text-ink">{selected.address}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-muted">Contact</dt><dd className="font-medium text-ink">{selected.contact ?? "Not listed"}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-muted">Source</dt><dd className="text-ink-soft">{selected.source} · {relativeTime(selected.last_verified_at)}</dd></div>
             </dl>
           ) : (
             <p className="mb-4 text-xs text-muted">Select a facility to see its details and send a contact request.</p>
           )}
-          <Button size="lg" className="w-full" disabled={!selected} onClick={() => setReferralOpen(true)}>
+          <Button variant="accent" size="lg" className="w-full" disabled={!selected} onClick={() => setReferralOpen(true)}>
             Request referral <ArrowUpRight />
           </Button>
         </div>
       </section>
 
-      <div className="hidden min-h-0 lg:block">
+      <div className="relative hidden min-h-0 lg:block lg:pl-6">
+        <ScrollLine orientation="vertical" className="absolute inset-y-0 left-0" />
         <FacilityMap facilities={data ?? []} selectedId={selectedId} onSelect={setSelectedId} />
       </div>
 
@@ -154,8 +158,8 @@ function FacilityGroup({
 }) {
   return (
     <div>
-      <h2 className="mb-2 text-xs font-medium text-muted">{title}</h2>
-      <ul className="space-y-2.5">
+      <h2 className="mb-2 text-xs font-semibold text-ink-soft">{title}</h2>
+      <ul className="divide-y divide-line border-t border-line">
         {items.map((f) => {
           const active = f.id === selectedId;
           return (
@@ -165,23 +169,21 @@ function FacilityGroup({
                 onClick={() => onSelect(f.id)}
                 aria-pressed={active}
                 className={cn(
-                  "flex w-full items-center gap-3 rounded-2xl border bg-surface-muted/70 p-3.5 text-left transition-colors",
-                  active ? "border-accent-400 bg-accent-50 ring-4 ring-accent-100" : "border-line hover:border-accent-200",
+                  "flex w-full items-center gap-3 border-l-2 py-3.5 pl-3 pr-2 text-left transition-all duration-200",
+                  active ? "border-sky-500 bg-sky-50/70" : "border-transparent hover:border-sky-200 hover:bg-sky-50/30",
                 )}
               >
-                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface text-accent-600 shadow-[var(--shadow-card)]">
-                  <Building2 className="size-5" aria-hidden />
-                </span>
+                <CareMapIcon className="size-5 shrink-0" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{f.name}</span>
+                  <span className="block truncate text-sm font-semibold text-ink">{f.name}</span>
                   <span className="block truncate text-xs text-muted">
                     {f.type} · {f.services.slice(0, 2).join(", ")}
                   </span>
                 </span>
                 <span className="shrink-0 text-right text-[11px] text-muted">
                   {stale ? (
-                    <span className="inline-flex items-center gap-1 font-medium text-moderate">
-                      <AlertTriangle className="size-3" /> Check info
+                    <span className="inline-flex items-center gap-1 font-medium text-sky-700">
+                      <Clock className="size-3 text-sky-500" /> Check info
                     </span>
                   ) : (
                     <>Verified<br />{relativeTime(f.last_verified_at)}</>

@@ -62,18 +62,18 @@ function ConsultationList() {
       {data && shown.length === 0 && (
         <StateBlock kind="empty" title={filter === "upcoming" ? "No upcoming consultations" : "No past consultations"} />
       )}
-      <ul className="grid gap-4 md:grid-cols-2">
+      <ul className="divide-y divide-line border-t border-line">
         {shown.map((c) => (
-          <li key={c.id} className="rounded-2xl border border-line bg-surface-muted/70 p-4">
+          <li key={c.id} className="py-4">
             <div className="flex items-start gap-3">
-              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-accent-100 text-accent-600">
-                <Stethoscope className="size-5" aria-hidden />
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sky-50 text-sky-600">
+                <Stethoscope className="size-4" aria-hidden />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="font-medium">{c.purpose}</p>
+                <p className="font-semibold text-ink">{c.purpose}</p>
                 <p className="truncate text-xs text-muted">{c.provider_name} · {c.organization_name}</p>
               </div>
-              <span className={cn("rounded-full px-2.5 py-1 text-[11px] font-medium", STATUS[c.status].className)}>
+              <span className={cn("rounded-full px-2.5 py-1 text-[11px] font-semibold", STATUS[c.status].className)}>
                 {STATUS[c.status].label}
               </span>
             </div>
