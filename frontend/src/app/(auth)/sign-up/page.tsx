@@ -58,12 +58,18 @@ export default function SignUpPage() {
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-4xl font-bold tracking-tight text-ink">Sign Up</h1>
-          <p className="mt-2 text-sm text-muted">Start your preventive health journey with Albo.</p>
+          <p className="mt-2 text-sm text-muted">
+            Create your free Citizen account to monitor daily health &amp; local advisories — and scan a clinic QR anytime you visit a health center.
+          </p>
         </div>
         <svg viewBox="0 0 42 42" fill="none" className="mt-1 size-9 text-ink-soft/70" aria-hidden>
           <path d="M34 8 C20 10, 12 20, 11 33 M11 33 L6 26 M11 33 L18 28" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </div>
+
+      <p className="mt-4 border-l-2 border-sky-400 bg-sky-50/50 px-3.5 py-2 text-xs text-ink-soft">
+        <strong className="text-ink">Healthcare official or clinic?</strong> Self-sign-up is for citizens only. Sign in with the credentials issued by your health center or Platform Admin.
+      </p>
 
       <form className="mt-8 space-y-5" onSubmit={onSubmit} noValidate>
         {formError && <FormAlert>{formError}</FormAlert>}

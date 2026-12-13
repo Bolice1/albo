@@ -16,7 +16,7 @@ FROM oven/bun:1.2.15-slim AS builder
 WORKDIR /app
 RUN apt-get update -y && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --from=deps /app/node_modules ./node_modules
-COPY package.json tsconfig.json tsconfig.build.json nest-cli.json ./
+COPY package.json tsconfig.json tsconfig.build.json tsconfig.runtime.json nest-cli.json ./
 COPY prisma ./prisma
 COPY src ./src
 RUN bun x prisma generate && bun run build
@@ -50,6 +50,7 @@ COPY --from=builder --chown=albo:albo /app/package.json ./package.json
 COPY --from=prod-deps --chown=albo:albo /app/node_modules ./node_modules
 COPY --from=builder --chown=albo:albo /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder --chown=albo:albo /app/node_modules/@prisma/client ./node_modules/@prisma/client
+COPY --from=builder --chown=albo:albo /app/tsconfig.runtime.json ./tsconfig.json
 COPY --from=builder --chown=albo:albo /app/dist ./dist
 
 USER albo

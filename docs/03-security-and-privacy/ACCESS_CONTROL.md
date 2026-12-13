@@ -130,6 +130,12 @@ Access rules follow the data classification in DATABASE_SCHEMA §12.
 | Request risk calculation | Own | — | — | — | — |
 | View risk assessments | Own | Assigned (FR-031, FR-032) | To validate | Assigned, to validate | — |
 | Record follow-up action | — | Assigned, without changing source data or AI output (FR-033) | To validate | To validate | — |
+| Submit provenance-tagged clinical / area observations (`ADR-021`, `OPEN-013`) | — | Assigned (`provider_recorded`) or org area, gated | Own org area (`facility_reported`), gated | Assigned / org area, gated | — |
+| View de-identified regional preventive advisories (`ADR-021`, `OPEN-013`) | Yes (`k`-anonymized, gated) | Yes (`k`-anonymized, gated) | Yes (`k`-anonymized, gated) | Yes (`k`-anonymized, gated) | Configuration / governance only |
+| Coarse area-entry advisory check (`/me/area-check`, `ADR-021`) | Own (requires `environmental_context` consent, gated) | Own | Own | Own | — |
+| Register providers under organization (`ADR-022`) | — | — | Own admin-approved org only (FR-043) | — | Approved configuration |
+| Upload anonymized area CSV/spreadsheet batch (`ADR-022`) | — | Own org area, gated | Own org area, gated (FR-044) | — | — |
+| Confirm / decline / revoke assigned provider (`ADR-022`) | Own (FR-045) | — | — | — | — |
 | Search facilities and providers | Yes | Yes | Yes | Yes | Yes |
 | Create referral / consultation request | Own | Assigned, if workflow approved (FR-034) | To validate | To validate | — |
 | Generate / view own reports | Own | Only via explicit `report_access` grant | — | — | — |

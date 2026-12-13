@@ -41,6 +41,26 @@ export function riskPresentation(status: RiskStatus, level: RiskLevel | null): L
       icon: CircleDashed,
     };
   }
+  if (status === "queued" || status === "processing") {
+    return {
+      label: "Calculating…",
+      className: "border border-sky-200 bg-sky-50/70 text-sky-700",
+      iconClass: "border border-sky-200 bg-sky-50 text-sky-600",
+      barClass: "bg-neutral",
+      bars: 0,
+      icon: Loader2,
+    };
+  }
+  if (status === "superseded") {
+    return {
+      label: "Previous indicator",
+      className: "border border-line bg-surface-muted text-neutral",
+      iconClass: "border border-line bg-surface-muted text-neutral",
+      barClass: "bg-neutral",
+      bars: 0,
+      icon: Clock,
+    };
+  }
   if (status === "failed" || level === null) {
     return {
       label: "Unavailable",
@@ -222,22 +242,48 @@ export function StatCard({
   label,
   value,
   foot,
+  progress,
+  className,
 }: {
   icon: React.ReactNode;
   label: string;
   value: React.ReactNode;
   foot?: React.ReactNode;
+  progress?: number;
+  className?: string;
 }) {
+  const pct = typeof progress === "number" ? Math.round(Math.min(1, Math.max(0, progress)) * 100) : null;
   return (
-    <div className="border-t-2 border-sky-200 pt-4 pb-2 transition-colors hover:border-sky-500">
-      <p className="flex items-center gap-2 text-xs font-medium text-muted [&>svg]:size-4">
-        {icon}
-        {label}
+    <div
+      className={cn(
+        "group relative overflow-hidden rounded-2xl border border-line bg-white p-4 sm:p-5 transition-[border-color,background-color] duration-200 ease-[var(--ease-tactile)] hover:border-sky-300/90",
+        className,
+      )}
+    >
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-[2px] origin-left scale-x-[0.3] bg-gradient-to-r from-sky-500 to-sky-300 transition-transform duration-300 ease-[var(--ease-precision)] group-hover:scale-x-100"
+      />
+      <p className="flex items-center gap-2 text-xs font-semibold text-ink-soft">
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-sky-100 bg-sky-50/80 text-sky-600 [&>svg]:size-3.5" aria-hidden>
+          {icon}
+        </span>
+        <span className="truncate">{label}</span>
       </p>
-      <div className="mt-2.5 flex items-end justify-between gap-2">
-        <span className="font-[var(--font-display)] text-3xl font-semibold tracking-tight text-ink">{value}</span>
-        {foot && <span className="pb-1 text-xs text-muted">{foot}</span>}
+      <div className="mt-3 flex items-baseline justify-between gap-2">
+        <span className="font-[var(--font-display)] text-3xl font-semibold tracking-tight text-ink tabular-nums">
+          {value}
+        </span>
+        {foot && <span className="truncate text-xs text-muted">{foot}</span>}
       </div>
+      {pct !== null && (
+        <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-sky-100/80" aria-hidden>
+          <div
+            style={{ width: `${pct}%` }}
+            className="h-full rounded-full bg-gradient-to-r from-sky-400 to-sky-600 transition-[width] duration-400 ease-[var(--ease-precision)]"
+          />
+        </div>
+      )}
     </div>
   );
 }

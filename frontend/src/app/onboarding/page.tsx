@@ -4,10 +4,11 @@ import { FormAlert } from "@/components/auth/password-input";
 import { Logo } from "@/components/shell/sidebar";
 import { Button, ButtonLink, Field, inputClass } from "@/components/ui/primitives";
 import { ScrollLine } from "@/components/ui/reveal";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/domain";
 import { api } from "@/lib/api/client";
 import { useConsentPurposes, useFeatures, useUpdateProfile } from "@/lib/api/hooks";
-import type { ConsentPurpose } from "@/lib/api/types";
+import { RWANDA_AREA_OPTIONS, type ConsentPurpose } from "@/lib/api/types";
 import { cn } from "@/lib/format";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -45,12 +46,15 @@ export default function OnboardingPage() {
   const [step, setStep] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [displayName, setDisplayName] = useState("");
+  const [areaCode, setAreaCode] = useState("");
+  const [birthYear, setBirthYear] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const { data: purposes, isLoading } = useConsentPurposes();
   const { data: features } = useFeatures();
   const updateProfile = useUpdateProfile();
+  const maxAdultBirthYear = new Date().getFullYear() - 18;
 
   const visiblePurposes = useMemo(
     () => (purposes ?? []).filter((p) => !GATED_PURPOSES[p.code] || features?.[GATED_PURPOSES[p.code]]),
@@ -72,6 +76,16 @@ export default function OnboardingPage() {
       setNameError("Enter the name you'd like Albo to use.");
       return;
     }
+    const trimmedBirthYear = birthYear.trim();
+    const parsedBirthYear = trimmedBirthYear ? Number(trimmedBirthYear) : undefined;
+    if (
+      parsedBirthYear !== undefined &&
+      (!Number.isInteger(parsedBirthYear) || parsedBirthYear < 1900 || parsedBirthYear > maxAdultBirthYear)
+    ) {
+      setNameError(null);
+      setFormError(`If you enter a birth year, it must be between 1900 and ${maxAdultBirthYear} (18+).`);
+      return;
+    }
     setNameError(null);
     setFormError(null);
     setSaving(true);
@@ -79,7 +93,13 @@ export default function OnboardingPage() {
       for (const p of visiblePurposes.filter((p) => selected.has(p.code))) {
         await api.grantConsent(p.code, p.version);
       }
-      await updateProfile.mutateAsync({ display_name: name, preferred_language: "en" });
+      await updateProfile.mutateAsync({
+        display_name: name,
+        preferred_language: "en",
+        administrative_area_code: areaCode || undefined,
+        birth_year: parsedBirthYear,
+        mark_onboarding_completed: true,
+      });
       await qc.invalidateQueries({ queryKey: ["consents"] });
       router.push("/dashboard");
     } catch {
@@ -136,10 +156,39 @@ export default function OnboardingPage() {
                   aria-describedby={nameError ? "display-name-error" : "display-name-hint"}
                 />
               </Field>
-              <Field id="language" label="Language" hint="More languages will be added once approved.">
-                <select id="language" className={inputClass} defaultValue="en" disabled>
-                  <option value="en">English</option>
-                </select>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field id="area-code" label="District / area" optional hint="Tailors local weather & care info.">
+                  <Select
+                    id="area-code"
+                    value={areaCode}
+                    onChange={setAreaCode}
+                    options={[
+                      { value: "", label: "Skip for now" },
+                      ...RWANDA_AREA_OPTIONS.map((a) => ({ value: a.code, label: a.label })),
+                    ]}
+                  />
+                </Field>
+                <Field id="birth-year" label="Birth year" optional hint="18+ preventive guidance.">
+                  <input
+                    id="birth-year"
+                    type="number"
+                    min={1900}
+                    max={maxAdultBirthYear}
+                    placeholder="e.g. 1994"
+                    className={inputClass}
+                    value={birthYear}
+                    onChange={(e) => setBirthYear(e.target.value)}
+                  />
+                </Field>
+              </div>
+              <Field id="language" label="Language" hint="More languages can be updated in Settings.">
+                <Select
+                  id="language"
+                  value="en"
+                  onChange={() => {}}
+                  disabled
+                  options={[{ value: "en", label: "English" }]}
+                />
               </Field>
             </div>
             <p className="mt-6 text-sm text-ink-soft">

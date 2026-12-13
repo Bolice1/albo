@@ -5,10 +5,46 @@ import { forwardRef } from "react";
 
 /* --------------------------------- Card ---------------------------------- */
 
-export function Card({ className, children, ...props }: React.HTMLAttributes<HTMLElement>) {
+export type CardVariant = "surface" | "hairline" | "interactive" | "callout";
+
+const CARD_VARIANTS: Record<CardVariant, string> = {
+  surface:
+    "group/card relative overflow-hidden rounded-2xl border border-line bg-white p-5 sm:p-6 transition-[border-color,background-color] duration-200 ease-[var(--ease-tactile)] hover:border-sky-200/90",
+  hairline: "relative py-5",
+  interactive:
+    "group/card relative overflow-hidden rounded-2xl border border-line bg-white p-5 sm:p-6 transition-[transform,border-color,background-color] duration-200 ease-[var(--ease-tactile)] hover:-translate-y-[1px] hover:border-sky-300 hover:bg-sky-50/15 focus-within:border-sky-400 focus-within:ring-2 focus-within:ring-sky-100",
+  callout:
+    "relative overflow-hidden rounded-r-2xl rounded-l-sm border border-sky-200/80 border-l-[3px] border-l-sky-500 bg-sky-50/35 p-4 sm:p-5",
+};
+
+export function Card({
+  className,
+  children,
+  variant = "surface",
+  delayMs = 0,
+  immediate = false,
+  ...props
+}: React.HTMLAttributes<HTMLElement> & {
+  variant?: CardVariant;
+  delayMs?: number;
+  immediate?: boolean;
+}) {
   return (
-    <Reveal as="section" className={cn("relative py-5", className)} {...props}>
-      <ScrollLine orientation="horizontal" className="absolute inset-x-0 top-0" />
+    <Reveal
+      as="section"
+      delayMs={delayMs}
+      immediate={immediate}
+      className={cn(CARD_VARIANTS[variant], className)}
+      {...props}
+    >
+      {variant === "hairline" ? (
+        <ScrollLine orientation="horizontal" className="absolute inset-x-0 top-0" />
+      ) : variant !== "callout" ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-sky-400/75 via-sky-200/45 to-transparent opacity-65 transition-opacity duration-200 group-hover/card:opacity-100"
+        />
+      ) : null}
       {children}
     </Reveal>
   );
@@ -16,23 +52,56 @@ export function Card({ className, children, ...props }: React.HTMLAttributes<HTM
 
 export function CardHeader({
   icon,
+  eyebrow,
   title,
+  subtitle,
   action,
   className,
 }: {
   icon?: React.ReactNode;
+  eyebrow?: React.ReactNode;
   title: React.ReactNode;
+  subtitle?: React.ReactNode;
   action?: React.ReactNode;
   className?: string;
 }) {
   return (
-    <header className={cn("mb-4 flex items-center justify-between gap-3", className)}>
-      <h2 className="flex items-center gap-2.5 text-base font-semibold tracking-tight text-ink">
-        {icon && <span className="text-sky-600 [&>svg]:size-5" aria-hidden>{icon}</span>}
-        {title}
-      </h2>
-      {action}
+    <header className={cn("mb-4 flex items-start justify-between gap-3", className)}>
+      <div className="flex min-w-0 items-start gap-3">
+        {icon && (
+          <span
+            className="grid size-9 shrink-0 place-items-center rounded-xl border border-sky-100 bg-sky-50/75 text-sky-600 [&>svg]:size-5"
+            aria-hidden
+          >
+            {icon}
+          </span>
+        )}
+        <div className="min-w-0">
+          {eyebrow && (
+            <p className="mb-0.5 text-[11px] font-semibold uppercase tracking-wider text-sky-700">
+              {eyebrow}
+            </p>
+          )}
+          <h2 className="truncate text-base font-semibold tracking-tight text-ink">{title}</h2>
+          {subtitle && <p className="mt-0.5 text-xs text-muted">{subtitle}</p>}
+        </div>
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
     </header>
+  );
+}
+
+export function CardFooter({
+  className,
+  children,
+}: {
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <footer className={cn("mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line/80 pt-4", className)}>
+      {children}
+    </footer>
   );
 }
 
@@ -55,7 +124,7 @@ const sizes: Record<Size, string> = {
 
 export function buttonClass(variant: Variant = "primary", size: Size = "md", className?: string) {
   return cn(
-    "inline-flex items-center justify-center gap-2 rounded-full font-medium transition-all duration-200 ease-[var(--ease-snappy)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 [&>svg]:size-4",
+    "inline-flex items-center justify-center gap-2 rounded-full font-medium transition-[transform,background-color,border-color,color] duration-150 ease-[var(--ease-tactile)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 [&>svg]:size-4",
     variants[variant],
     sizes[size],
     className,
@@ -101,7 +170,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cn(
-        "relative inline-flex size-10 items-center justify-center rounded-full border border-line bg-white text-ink-soft transition-all duration-200 ease-[var(--ease-snappy)] hover:bg-accent-50 active:scale-95 [&>svg]:size-[18px]",
+        "relative inline-flex size-10 items-center justify-center rounded-full border border-line bg-white text-ink-soft transition-[transform,background-color,border-color] duration-150 ease-[var(--ease-tactile)] hover:bg-accent-50 active:scale-95 [&>svg]:size-[18px]",
         className,
       )}
       {...props}
@@ -148,7 +217,7 @@ export function Segmented<T extends string>({
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "rounded-full px-4 py-1.5 text-sm text-muted transition-all duration-200 ease-[var(--ease-snappy)] active:scale-[0.97]",
+            "rounded-full px-4 py-1.5 text-sm text-muted transition-[transform,background-color,color] duration-150 ease-[var(--ease-tactile)] active:scale-[0.97]",
             value === o.value
               ? "bg-white font-semibold text-sky-700 ring-1 ring-sky-200/80"
               : "hover:text-ink",
@@ -192,7 +261,7 @@ export function Progress({
       aria-valuemax={100}
       className={cn("h-2 w-full overflow-hidden rounded-full bg-sky-100/80", className)}
     >
-      <div className={cn("h-full rounded-full transition-[width] duration-500 ease-[var(--ease-snappy)]", toneClass)} style={{ width: `${pct}%` }} />
+      <div className={cn("h-full rounded-full transition-[width] duration-400 ease-[var(--ease-precision)]", toneClass)} style={{ width: `${pct}%` }} />
     </div>
   );
 }

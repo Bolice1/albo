@@ -1,15 +1,25 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type NewHealthInput, type NewReferral } from "./client";
+import {
+  api,
+  type GrantReportAccessPayload,
+  type NewHealthInput,
+  type NewReferral,
+  type RequestConsultationPayload,
+} from "./client";
 import type {
   AccountStatus,
   AdminOrganization,
   AdminProviderAssignment,
   AppRole,
+  CitizenClinicConnectInput,
   FeatureFlags,
   NewCheckIn,
+  NewFacilityAreaObservation,
   NewFollowUp,
+  NewOrganizationProvider,
+  NewProviderObservation,
   NotificationPreferences,
   ProfileUpdate,
 } from "./types";
@@ -21,6 +31,12 @@ export const qk = {
   risk: ["risk-assessments"] as const,
   riskOne: (id: string) => ["risk-assessments", id] as const,
   facilities: (q: string, service: string) => ["facilities", { q, service }] as const,
+  facilityDetail: (
+    id: string | null,
+    fromLat?: number,
+    fromLng?: number,
+    travelMode?: "driving" | "walking",
+  ) => ["facility-detail", id, { fromLat, fromLng, travelMode }] as const,
   providers: (q: string) => ["providers", { q }] as const,
   referrals: ["referrals"] as const,
   notifications: ["notifications"] as const,
@@ -39,6 +55,12 @@ export const qk = {
   citizen: (id: string) => ["provider", "citizen", id] as const,
   devices: ["device-sources"] as const,
   regional: ["regional-indicators"] as const,
+  areaAdvisories: ["regional", "advisories"] as const,
+  facilityAreaObservations: ["facility", "area-observations"] as const,
+  organizationProviders: ["facility", "providers"] as const,
+  facilityStaffActivity: ["facility", "activity"] as const,
+  facilityCheckInCode: ["facility", "checkin-code"] as const,
+  citizenProviderConfirmations: ["me", "provider-confirmations"] as const,
   adminAccounts: ["admin", "accounts"] as const,
   adminOrganizations: ["admin", "organizations"] as const,
   adminAssignments: ["admin", "assignments"] as const,
@@ -55,6 +77,16 @@ export const useRiskAssessment = (id: string) =>
   useQuery({ queryKey: qk.riskOne(id), queryFn: () => api.getRiskAssessment(id) });
 export const useFacilities = (q = "", service = "") =>
   useQuery({ queryKey: qk.facilities(q, service), queryFn: () => api.listFacilities({ q, service }) });
+export const useFacilityDetail = (
+  id: string | null,
+  opts?: { from_lat?: number; from_lng?: number; travel_mode?: "driving" | "walking" },
+) =>
+  useQuery({
+    queryKey: qk.facilityDetail(id, opts?.from_lat, opts?.from_lng, opts?.travel_mode),
+    queryFn: () => api.getFacilityDetail(id!, opts),
+    enabled: Boolean(id),
+    retry: false,
+  });
 export const useReferrals = () => useQuery({ queryKey: qk.referrals, queryFn: api.listReferrals });
 export const useNotifications = () => useQuery({ queryKey: qk.notifications, queryFn: api.listNotifications });
 export const useTrends = () => useQuery({ queryKey: qk.trends, queryFn: api.getTrends });
@@ -207,7 +239,7 @@ export const useConsultations = () =>
 export function useRequestConsultation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: api.requestConsultation,
+    mutationFn: (input: RequestConsultationPayload) => api.requestConsultation(input),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.consultations }),
   });
 }
@@ -231,6 +263,122 @@ export function useCreateFollowUp(citizenId: string) {
   });
 }
 
+export function useCreateProviderObservation(citizenId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: NewProviderObservation) => api.createProviderObservation(citizenId, input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.citizen(citizenId) });
+      qc.invalidateQueries({ queryKey: qk.areaAdvisories });
+      qc.invalidateQueries({ queryKey: qk.regional });
+    },
+  });
+}
+
+export const useFacilityAreaObservations = () =>
+  useQuery({ queryKey: qk.facilityAreaObservations, queryFn: api.listFacilityAreaObservations, retry: false });
+
+export function useSubmitFacilityAreaObservation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: NewFacilityAreaObservation) => api.submitFacilityAreaObservation(input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.facilityAreaObservations });
+      qc.invalidateQueries({ queryKey: qk.areaAdvisories });
+      qc.invalidateQueries({ queryKey: qk.regional });
+    },
+  });
+}
+
+export const useAreaAdvisories = () =>
+  useQuery({ queryKey: qk.areaAdvisories, queryFn: api.listAreaAdvisories, retry: false });
+
+export function useCheckAreaEntryAdvisory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (areaCode: string) => api.checkAreaEntryAdvisory(areaCode),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.notifications }),
+  });
+}
+
+export const useOrganizationProviders = () =>
+  useQuery({ queryKey: qk.organizationProviders, queryFn: api.listOrganizationProviders, retry: false });
+
+export function useRegisterOrganizationProvider() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: NewOrganizationProvider) => api.registerOrganizationProvider(input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.organizationProviders });
+      qc.invalidateQueries({ queryKey: qk.facilityStaffActivity });
+      qc.invalidateQueries({ queryKey: qk.adminOrganizations });
+    },
+  });
+}
+
+export function useToggleOrganizationProviderStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (providerId: string) => api.toggleOrganizationProviderStatus(providerId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.organizationProviders });
+      qc.invalidateQueries({ queryKey: qk.facilityStaffActivity });
+    },
+  });
+}
+
+export const useFacilityStaffActivity = () =>
+  useQuery({ queryKey: qk.facilityStaffActivity, queryFn: api.listFacilityStaffActivity, retry: false });
+
+export const useFacilityCheckInCode = () =>
+  useQuery({ queryKey: qk.facilityCheckInCode, queryFn: api.getFacilityCheckInCode, retry: false });
+
+export function useLookupClinicByCode() {
+  return useMutation({
+    mutationFn: (code: string) => api.lookupClinicByCode(code),
+  });
+}
+
+export function useConnectCitizenToClinicProvider() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CitizenClinicConnectInput) => api.connectCitizenToClinicProvider(input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.citizenProviderConfirmations });
+      qc.invalidateQueries({ queryKey: qk.facilityStaffActivity });
+      qc.invalidateQueries({ queryKey: qk.activity });
+      qc.invalidateQueries({ queryKey: qk.assigned });
+    },
+  });
+}
+
+export function useUploadFacilityAreaCsvBatch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.uploadFacilityAreaCsvBatch,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.facilityAreaObservations });
+      qc.invalidateQueries({ queryKey: qk.areaAdvisories });
+      qc.invalidateQueries({ queryKey: qk.regional });
+    },
+  });
+}
+
+export const useCitizenProviderConfirmations = () =>
+  useQuery({ queryKey: qk.citizenProviderConfirmations, queryFn: api.listCitizenProviderConfirmations });
+
+export function useRespondCitizenProviderConfirmation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ assignmentId, decision }: { assignmentId: string; decision: "confirmed" | "declined" | "revoked" }) =>
+      api.respondCitizenProviderConfirmation(assignmentId, decision),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.citizenProviderConfirmations });
+      qc.invalidateQueries({ queryKey: qk.activity });
+    },
+  });
+}
+
 export const useDeviceSources = () => useQuery({ queryKey: qk.devices, queryFn: api.listDeviceSources });
 export const useRegionalIndicators = () => useQuery({ queryKey: qk.regional, queryFn: api.listRegionalIndicators });
 export const useProviders = (q = "") =>
@@ -241,13 +389,8 @@ export function useGrantReportAccess() {
   return useMutation({
     mutationFn: ({
       reportId,
-      grantee_name,
-      grantee_role,
-    }: {
-      reportId: string;
-      grantee_name: string;
-      grantee_role: "provider" | "community_health_worker";
-    }) => api.grantReportAccess(reportId, { grantee_name, grantee_role }),
+      ...rest
+    }: { reportId: string } & GrantReportAccessPayload) => api.grantReportAccess(reportId, rest),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.reports }),
   });
 }
@@ -316,10 +459,37 @@ export function useAdminRevokeRole() {
 export function useAdminCreateOrganization() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { name: string; type: AdminOrganization["type"]; administrative_area: string }) =>
-      api.adminCreateOrganization(input),
+    mutationFn: (input: {
+      name: string;
+      type: AdminOrganization["type"];
+      administrative_area: string;
+      official_email?: string;
+    }) => api.adminCreateOrganization(input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.adminOrganizations });
+      qc.invalidateQueries({ queryKey: qk.adminAuditEvents });
+    },
+  });
+}
+
+export function useAdminToggleOrganizationStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (orgId: string) => api.adminToggleOrganizationStatus(orgId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.adminOrganizations });
+      qc.invalidateQueries({ queryKey: qk.adminAuditEvents });
+    },
+  });
+}
+
+export function useAdminUpdateRuleVersionStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ ruleId, status }: { ruleId: string; status: "active" | "draft" | "retired" }) =>
+      api.adminUpdateRuleVersionStatus(ruleId, status),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.adminRuleVersions });
       qc.invalidateQueries({ queryKey: qk.adminAuditEvents });
     },
   });
@@ -355,7 +525,7 @@ export function useAdminEndAssignment() {
 export function useAdminTriggerEnvironmentIngest() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.adminTriggerEnvironmentIngest(),
+    mutationFn: (areaCode?: string) => api.adminTriggerEnvironmentIngest(areaCode),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.environment });
       qc.invalidateQueries({ queryKey: qk.adminAuditEvents });

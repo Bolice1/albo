@@ -102,6 +102,18 @@
 | FR-038 | Must | The system records auditable events for sensitive access, consent changes, risk calculations, provider actions, and relevant administrative changes. |
 | FR-039 | Must | Audit records do not contain raw credentials or unnecessary health, identity, location, or AI-prompt content. |
 
+### 3.9 Provider/institution intake and regional preventive advisories (Gated Phase 2/3 — `ADR-021`)
+
+| ID | Priority | Requirement |
+|---|---|---|
+| FR-040 | Later | Authorized healthcare providers, clinics, hospitals, pharmacies, and community health workers (`provider`, `facility_user`, `community_health_worker`) may submit provenance-tagged clinical or anonymized area observations (`provider_recorded` / `facility_reported`) without altering a citizen's own self-reported inputs (`ADR-021`, `OPEN-013`). |
+| FR-041 | Later | The AI service may combine de-identified, `k`-anonymity-enforced area averages (from consented citizen inputs and provider/institution observations) with area environmental observations to generate non-diagnostic **area preventive advisories**, suppressing any area below the minimum privacy threshold (`ADR-021`, `OPEN-013`). |
+| FR-042 | Later | When a citizen with active `environmental_context` and `notifications_delivery` consent enters or checks into a coarse administrative area with an active preventive advisory, the system notifies them with preventive precautions and nearby verified care—without continuous precise GPS tracking (`T-036`, `ADR-021`). |
+| FR-043 | Later | Platform administrators register approved healthcare organizations and designate organization officials (`facility_user`), who register and manage doctors, nurses, and CHWs strictly within their own organization; every provider must belong to an active admin-created organization (`ADR-022`). |
+| FR-044 | Later | Authorized healthcare organizations may upload anonymized CSV/spreadsheet batches of area-level preventive/syndromic counts to feed de-identified regional fusion, rejecting any file containing personal identity columns (`ADR-022`, `DP-001`). |
+| FR-045 | Must | A citizen must explicitly confirm (or decline/revoke) an assigned healthcare provider before that provider can access the citizen's consented health inputs, indicators, or follow-ups (`ADR-022`, `FR-031`). |
+| FR-046 | Should | Public self-registration creates `citizen` accounts only so citizens can monitor their daily health and local advisories independently; when visiting an Albo-enabled health center, a citizen may scan the clinic's check-in QR code (or enter its short clinic code), select the specific doctor, nurse, or CHW caring for them from that clinic's verified staff roster, and grant explicit, revocable sharing scopes (`ADR-024`). |
+
 ## 4. Security, privacy, and data requirements
 
 | ID | Priority | Requirement |

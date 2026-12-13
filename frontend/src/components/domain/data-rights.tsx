@@ -78,7 +78,38 @@ export function DataRightsCard() {
                   {EXPORT_STATUS[e.status].label}
                 </span>
                 {e.status === "ready" && (
-                  <Button size="sm" variant="ghost" disabled title="Download is available once connected to the Albo service">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={async (ev) => {
+                      const btn = ev.currentTarget;
+                      if (btn.dataset.busy === "1") return;
+                      btn.dataset.busy = "1";
+                      try {
+                        const { api } = await import("@/lib/api/client");
+                        const detail = await api.getDataExport(e.id);
+                        const signedUrl = detail.download?.url ?? detail.download_url;
+                        if (signedUrl && /^https?:\/\//i.test(signedUrl)) {
+                          window.open(signedUrl, "_blank", "noopener,noreferrer");
+                          return;
+                        }
+                        const payload = JSON.stringify(detail.summary ?? detail, null, 2);
+                        const blob = new Blob([payload], { type: "application/json" });
+                        const url = URL.createObjectURL(blob);
+                        const anchor = document.createElement("a");
+                        anchor.href = url;
+                        anchor.download = `albo-data-export-${e.id}.json`;
+                        document.body.appendChild(anchor);
+                        anchor.click();
+                        anchor.remove();
+                        URL.revokeObjectURL(url);
+                      } catch {
+                        btn.title = "Could not download export right now";
+                      } finally {
+                        btn.dataset.busy = "0";
+                      }
+                    }}
+                  >
                     <Download /> Download
                   </Button>
                 )}

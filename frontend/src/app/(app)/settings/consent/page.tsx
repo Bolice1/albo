@@ -1,17 +1,30 @@
 "use client";
 
 import { PageHeader, Skeleton, StateBlock } from "@/components/domain";
-import { Button } from "@/components/ui/primitives";
+import { ClinicCheckInDialog } from "@/components/domain/clinic-checkin-dialog";
+import { Button, Card, CardHeader } from "@/components/ui/primitives";
 import { Reveal, ScrollLine } from "@/components/ui/reveal";
-import { ShieldConsentIcon } from "@/components/ui/section-icons";
-import { useConsentPurposes, useConsents, useConsentToggle } from "@/lib/api/hooks";
+import { ProviderIcon, ShieldConsentIcon } from "@/components/ui/section-icons";
+import { useToast } from "@/components/ui/toast";
+import {
+  useCitizenProviderConfirmations,
+  useConsentPurposes,
+  useConsents,
+  useConsentToggle,
+  useRespondCitizenProviderConfirmation,
+} from "@/lib/api/hooks";
 import { cn, formatDate } from "@/lib/format";
-import { ShieldCheck } from "lucide-react";
+import { Check, QrCode, ShieldCheck, X } from "lucide-react";
+import { useState } from "react";
 
 export default function ConsentPage() {
   const purposes = useConsentPurposes();
   const consents = useConsents();
   const toggle = useConsentToggle();
+  const confirmations = useCitizenProviderConfirmations();
+  const respond = useRespondCitizenProviderConfirmation();
+  const { notify } = useToast();
+  const [checkInOpen, setCheckInOpen] = useState(false);
   const loading = purposes.isLoading || consents.isLoading;
 
   return (
@@ -64,7 +77,9 @@ export default function ConsentPage() {
                     {record && (
                       <>
                         <dt className="text-muted">{granted ? "Allowed on" : "Withdrawn on"}</dt>
-                        <dd className="text-ink-soft">{formatDate((granted ? record.granted_at : record.withdrawn_at) ?? record.granted_at)}</dd>
+                        <dd className="text-ink-soft">
+                          {formatDate((granted ? record.granted_at : record.withdrawn_at) ?? record.granted_at ?? new Date().toISOString())}
+                        </dd>
                       </>
                     )}
                   </dl>
@@ -91,6 +106,118 @@ export default function ConsentPage() {
           })}
         </ul>
       </div>
+
+      {/* Citizen Provider Confirmation & Revocation (ADR-022, FR-045) */}
+      <Card>
+        <CardHeader
+          icon={<ProviderIcon />}
+          title="Confirmed healthcare providers"
+          action={
+            <Button type="button" variant="accent" size="sm" onClick={() => setCheckInOpen(true)}>
+              <QrCode className="size-3.5" aria-hidden /> Scan clinic QR
+            </Button>
+          }
+        />
+        <p className="mb-4 text-sm text-ink-soft">
+          When a health center or administrator assigns a doctor, nurse, or community health worker to support you, they cannot access your health inputs or indicators until you explicitly confirm them below. You can revoke access at any time.
+        </p>
+        {confirmations.isLoading && <Skeleton className="h-32" />}
+        {confirmations.data && confirmations.data.length === 0 && (
+          <StateBlock kind="empty" title="No provider sharing requests" description="Assigned providers will appear here for your confirmation." />
+        )}
+        <ul className="divide-y divide-line border-t border-line">
+          {confirmations.data?.map((item) => {
+            const statusStyle =
+              item.confirmation_status === "confirmed"
+                ? "bg-low-bg text-low"
+                : item.confirmation_status === "pending"
+                  ? "bg-sky-100 text-sky-800"
+                  : "bg-neutral-bg text-neutral";
+            return (
+              <li key={item.assignment_id} className="flex flex-wrap items-center justify-between gap-4 py-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold text-ink">{item.provider_name}</p>
+                    <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize", statusStyle)}>
+                      {item.confirmation_status}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted">
+                    {item.organization_name} · Scopes: {item.allowed_scopes.join(", ")}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    Requested {formatDate(item.requested_at)}
+                    {item.responded_at ? ` · Updated ${formatDate(item.responded_at)}` : ""}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {item.confirmation_status === "pending" && (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="accent"
+                        disabled={respond.isPending}
+                        onClick={() =>
+                          respond.mutate(
+                            { assignmentId: item.assignment_id, decision: "confirmed" },
+                            {
+                              onSuccess: () =>
+                                notify({
+                                  tone: "success",
+                                  title: "Provider confirmed",
+                                  description: `${item.provider_name} can now view your consented scopes.`,
+                                }),
+                            },
+                          )
+                        }
+                      >
+                        <Check /> Confirm sharing
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={respond.isPending}
+                        onClick={() =>
+                          respond.mutate(
+                            { assignmentId: item.assignment_id, decision: "declined" },
+                            { onSuccess: () => notify({ tone: "info", title: "Provider request declined" }) },
+                          )
+                        }
+                      >
+                        <X /> Decline
+                      </Button>
+                    </>
+                  )}
+                  {item.confirmation_status === "confirmed" && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={respond.isPending}
+                      onClick={() =>
+                        respond.mutate(
+                          { assignmentId: item.assignment_id, decision: "revoked" },
+                          {
+                            onSuccess: () =>
+                              notify({
+                                tone: "info",
+                                title: "Provider access revoked",
+                                description: `${item.provider_name} no longer has access to your data.`,
+                              }),
+                          },
+                        )
+                      }
+                    >
+                      Revoke access
+                    </Button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+
+      <ClinicCheckInDialog open={checkInOpen} onClose={() => setCheckInOpen(false)} />
     </div>
   );
 }

@@ -4,7 +4,8 @@ import { PageHeader, Skeleton, StateBlock } from "@/components/domain";
 import { FeatureGate, PreviewBanner } from "@/components/domain/gated";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, Card, Field, inputClass, Segmented } from "@/components/ui/primitives";
-import { useCancelConsultation, useConsultations, useRequestConsultation } from "@/lib/api/hooks";
+import { Select } from "@/components/ui/select";
+import { useCancelConsultation, useConsultations, useProviders, useRequestConsultation } from "@/lib/api/hooks";
 import type { Consultation, ConsultationStatus } from "@/lib/api/types";
 import { cn, formatDate, formatDateTime } from "@/lib/format";
 import { CalendarClock, Plus, Stethoscope } from "lucide-react";
@@ -62,11 +63,14 @@ function ConsultationList() {
       {data && shown.length === 0 && (
         <StateBlock kind="empty" title={filter === "upcoming" ? "No upcoming consultations" : "No past consultations"} />
       )}
-      <ul className="divide-y divide-line border-t border-line">
+      <ul className="space-y-3">
         {shown.map((c) => (
-          <li key={c.id} className="py-4">
+          <li
+            key={c.id}
+            className="rounded-2xl border border-line bg-surface p-4 transition-[border-color,background-color] duration-150 hover:border-sky-300"
+          >
             <div className="flex items-start gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sky-50 text-sky-600">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-sky-200 bg-sky-50 text-sky-600">
                 <Stethoscope className="size-4" aria-hidden />
               </span>
               <div className="min-w-0 flex-1">
@@ -77,14 +81,14 @@ function ConsultationList() {
                 {STATUS[c.status].label}
               </span>
             </div>
-            <dl className="mt-4 grid grid-cols-2 gap-2 text-xs">
+            <dl className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-line/70 bg-sky-50/35 px-3 py-2.5 text-xs">
               <div>
                 <dt className="text-muted">Preferred</dt>
-                <dd className="font-medium">{c.requested_for_at ? formatDate(c.requested_for_at) : "Any time"}</dd>
+                <dd className="font-medium text-ink">{c.requested_for_at ? formatDate(c.requested_for_at) : "Any time"}</dd>
               </div>
               <div>
                 <dt className="text-muted">Scheduled</dt>
-                <dd className="font-medium">{c.scheduled_at ? formatDateTime(c.scheduled_at) : "Waiting for provider"}</dd>
+                <dd className="font-medium text-ink">{c.scheduled_at ? formatDateTime(c.scheduled_at) : "Waiting for provider"}</dd>
               </div>
             </dl>
             <p className="mt-3 text-[11px] text-muted">{c.workflow_notice}</p>
@@ -108,14 +112,23 @@ function ConsultationList() {
 
 function RequestDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const request = useRequestConsultation();
+  const { data: providers } = useProviders("");
   const [purpose, setPurpose] = useState(PURPOSES[0]);
+  const [providerId, setProviderId] = useState("");
   const [date, setDate] = useState("");
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const chosen = providers?.find((p) => p.id === providerId);
     try {
-      await request.mutateAsync({ purpose, requested_for_at: date ? new Date(date).toISOString() : null });
+      await request.mutateAsync({
+        purpose,
+        requested_for_at: date ? new Date(date).toISOString() : null,
+        provider_user_id: chosen ? chosen.user_account_id ?? chosen.id : undefined,
+        organization_id: chosen?.organization_id ?? undefined,
+      });
       setDate("");
+      setProviderId("");
       onClose();
     } catch {
       /* shown below */
@@ -126,9 +139,28 @@ function RequestDialog({ open, onClose }: { open: boolean; onClose: () => void }
     <Dialog open={open} onClose={onClose} title="Request a consultation" description="A provider will confirm a time with you.">
       <form onSubmit={submit} className="space-y-4">
         <Field id="purpose" label="Reason">
-          <select id="purpose" className={inputClass} value={purpose} onChange={(e) => setPurpose(e.target.value)}>
-            {PURPOSES.map((p) => <option key={p}>{p}</option>)}
-          </select>
+          <Select
+            id="purpose"
+            value={purpose}
+            onChange={setPurpose}
+            options={PURPOSES.map((p) => ({ value: p, label: p }))}
+          />
+        </Field>
+        <Field id="provider" label="Preferred verified provider" optional hint="Leave blank to match with an available assigned provider.">
+          <Select
+            id="provider"
+            value={providerId}
+            onChange={setProviderId}
+            options={[
+              { value: "", label: "Any assigned provider" },
+              ...(providers ?? [])
+                .filter((p) => p.accepting_referrals)
+                .map((p) => ({
+                  value: p.id,
+                  label: `${p.display_name} — ${p.organization_name}`,
+                })),
+            ]}
+          />
         </Field>
         <Field id="preferred" label="Preferred date" optional>
           <input id="preferred" type="date" className={inputClass} value={date} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setDate(e.target.value)} />

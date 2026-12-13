@@ -2,11 +2,12 @@
 
 import { Skeleton, StateBlock } from "@/components/domain";
 import { CrisisCard, FeatureGate, PreviewBanner } from "@/components/domain/gated";
+import { RoleAssistantWorkspace } from "@/components/shell/role-assistant-workspace";
 import { Button, ButtonLink } from "@/components/ui/primitives";
 import { ScrollLine } from "@/components/ui/reveal";
 import { AssistantIcon } from "@/components/ui/section-icons";
 import { ApiRequestError, ASSISTANT_MAX_CHARS } from "@/lib/api/client";
-import { useConversations, useCreateConversation, useRiskAssessments, useSendAssistantMessage } from "@/lib/api/hooks";
+import { useConversations, useCreateConversation, useMe, useRiskAssessments, useSendAssistantMessage } from "@/lib/api/hooks";
 import type { AssistantActionCode, AssistantTurn } from "@/lib/api/types";
 import { cn, relativeTime } from "@/lib/format";
 import { ArrowUp, MessageCirclePlus } from "lucide-react";
@@ -18,17 +19,28 @@ const ACTION: Record<AssistantActionCode, (latestId?: string) => { href: string;
   view_facilities: () => ({ href: "/care", label: "Find care" }),
   view_risk_detail: (id) => ({ href: id ? `/risk/${id}` : "/risk", label: "View indicator" }),
   start_check_in: () => ({ href: "/check-ins", label: "Start a check-in" }),
+  complete_check_in: () => ({ href: "/check-ins", label: "Start a check-in" }),
+  manage_consents: () => ({ href: "/settings/consent", label: "Manage consent" }),
   contact_emergency_support: () => ({ href: "/support", label: "Emergency support" }),
 };
 
 export default function AssistantPage() {
+  const { data: me } = useMe();
+  const isProviderWorkspace = Boolean(me?.roles.includes("provider") && !me?.roles.includes("citizen"));
+
   return (
     <div className="space-y-5">
       <FeatureGate flag="assistant" name="The assistant">
-        <PreviewBanner>
-          This assistant uses reviewed templates, not a live AI model. It can explain your Albo information and share general guidance. It isn&apos;t a doctor or an emergency service.
-        </PreviewBanner>
-        <AssistantContent />
+        {isProviderWorkspace ? (
+          <RoleAssistantWorkspace role="provider" />
+        ) : (
+          <>
+            <PreviewBanner>
+              This assistant uses reviewed templates, not a live AI model. It can explain your Albo information and share general guidance. It isn&apos;t a doctor or an emergency service.
+            </PreviewBanner>
+            <AssistantContent />
+          </>
+        )}
       </FeatureGate>
     </div>
   );
