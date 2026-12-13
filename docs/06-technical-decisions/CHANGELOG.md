@@ -14,6 +14,14 @@ Every significant change to requirements, APIs, database schemas, security/priva
 
 ## [Unreleased — Frontend onboarding track (`frontend/`)]
 
+### 2026-12-12 — Provider & clinic intake, area environmental fusion advisories (`ADR-021`), and role-separated workspaces
+
+- **Recorded `ADR-023` (`DECISIONS.md`) & added Role-Aware AI Copilot (`frontend/`):** Added a sleek slide-over Albo AI Copilot accessible across Citizen, Provider, Clinic Official, and Platform Admin workspaces with strict role isolation, deterministic crisis screening, and human-in-the-loop 1-click guided actions.
+- **Recorded `ADR-022` (`DECISIONS.md`, `REQUIREMENTS.md`, `ACCESS_CONTROL.md`, `API_DOCUMENTATION.md`):** Documented `FR-043`–`FR-045` for Admin-registered healthcare organizations → delegated `facility_user` registration of doctors/nurses/CHWs, anonymized CSV/spreadsheet batch area-signal uploads (rejecting PII columns), and explicit citizen provider-sharing confirmation/revocation.
+- **Recorded `ADR-021` & `OPEN-013` (`DECISIONS.md`, `REQUIREMENTS.md`, `ACCESS_CONTROL.md`, `API_DOCUMENTATION.md`):** Documented the governance-gated contract (`FR-040`–`FR-042`) for provenance-isolated provider/facility patient & area observations, `k`-anonymity-enforced de-identified area + environmental fusion advisories, and consent-aware coarse area-entry preventive notifications.
+- **Role-separated workspaces (`frontend/`):** Separated Citizen, Healthcare Provider (`provider@albo.example`), and Platform Admin (`admin@albo.example`) personas, navigation sidebars, `⌘K` quick-jump search, and `/provider/*` route guards.
+- **Gated synthetic preview UI (`frontend/`):** Added provenance-tagged provider/clinic observation intake on `/provider` and `/provider/[citizenId]`, upgraded `/regional-health` with environmental + area-signal fusion advisories and interactive coarse area-entry notification testing.
+
 ### 2026-11-27 — All feature modules (gated previews), notification inbox, and data rights
 
 - Added `/notifications` inbox, "mark all read", and a profile menu in the top bar.

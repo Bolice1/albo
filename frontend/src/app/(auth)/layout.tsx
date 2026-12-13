@@ -13,20 +13,22 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
     <div className="grid min-h-dvh w-full bg-white lg:grid-cols-[1.02fr_0.98fr]">
       {/* Left clean white form column */}
       <div className="flex flex-col justify-between px-6 py-7 sm:px-12 lg:px-16">
-        {/* Top bar: circular back arrow + switch link */}
-        <header className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              aria-label="Back to home"
-              className="grid size-10 place-items-center rounded-full border border-line bg-white text-ink-soft transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-600"
-            >
-              <ArrowLeft className="size-4" aria-hidden />
-            </Link>
-            <Logo href="/" className="text-base" />
-          </div>
+        {/* Top bar: circular back arrow + Albo logo */}
+        <header className="flex items-center gap-3">
+          <Link
+            href="/"
+            aria-label="Back to home"
+            className="grid size-10 place-items-center rounded-full border border-line bg-white text-ink-soft transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-600"
+          >
+            <ArrowLeft className="size-4" aria-hidden />
+          </Link>
+          <Logo href="/" className="text-base" />
+        </header>
 
-          <p className="text-xs text-muted sm:text-sm">
+        {/* Centered minimalist underline form */}
+        <main id="main" className="mx-auto my-8 w-full max-w-md">
+          {children}
+          <p className="mt-6 text-center text-sm text-muted">
             {isSignUp ? (
               <>
                 Already a member?{" "}
@@ -43,11 +45,6 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
               </>
             )}
           </p>
-        </header>
-
-        {/* Centered minimalist underline form */}
-        <main id="main" className="mx-auto my-8 w-full max-w-md">
-          {children}
         </main>
 
         {/* Bottom language pill + emergency disclaimer */}

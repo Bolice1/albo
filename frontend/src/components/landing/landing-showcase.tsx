@@ -17,7 +17,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -514,7 +513,7 @@ export function InteractiveWorkflowSection() {
     >
       <div className="max-w-2xl">
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-sky-600">
-          <Sparkles className="size-3.5" aria-hidden /> How Albo flows
+          <Activity className="size-3.5" aria-hidden /> How Albo flows
         </span>
         <h2 className="mt-3 text-3xl font-semibold tracking-tight text-ink sm:text-5xl">
           Calm preventive clarity in three fluid steps.

@@ -2,10 +2,14 @@
 
 import { NotDiagnosisNotice, RiskLevelBadge, Skeleton, StateBlock } from "@/components/domain";
 import { FeatureGate, PreviewBanner } from "@/components/domain/gated";
-import { Button, Card, CardHeader, Field, inputClass } from "@/components/ui/primitives";
+import { Dialog } from "@/components/ui/dialog";
+import { Button, ButtonLink, Card, CardHeader, Field, inputClass } from "@/components/ui/primitives";
+import { IndicatorIcon } from "@/components/ui/section-icons";
+import { Select } from "@/components/ui/select";
+import { useToast } from "@/components/ui/toast";
 import { ApiRequestError } from "@/lib/api/client";
-import { useCitizenOverview, useCreateFollowUp } from "@/lib/api/hooks";
-import type { NewFollowUp, ProviderFollowUp } from "@/lib/api/types";
+import { useCitizenOverview, useCreateFollowUp, useCreateProviderObservation, useMe } from "@/lib/api/hooks";
+import type { NewFollowUp, PreventiveConditionDomain, ProviderFollowUp, ProviderPatientObservation } from "@/lib/api/types";
 import { formatDate, formatDateTime, formatUseCaseLabel, relativeTime } from "@/lib/format";
 import { fieldLabel, formatInputValue } from "@/lib/health-fields";
 import { ArrowLeft, BarChart3, ClipboardPen, HeartPulse, Lock, UserRound } from "lucide-react";
@@ -21,6 +25,33 @@ const ACTIONS: Record<ProviderFollowUp["action_type"], string> = {
 
 export default function CitizenOverviewPage({ params }: { params: Promise<{ citizenId: string }> }) {
   const { citizenId } = use(params);
+  const { data: me, isLoading: meLoading } = useMe();
+  const hasProviderRole = Boolean(
+    me?.roles.some((r) => r === "provider" || r === "community_health_worker" || r === "facility_user"),
+  );
+
+  if (meLoading) return <Skeleton className="h-72" />;
+  if (me && !hasProviderRole) {
+    return (
+      <StateBlock
+        kind="unauthorized"
+        title="Provider access required"
+        description="Sign in with a healthcare provider account to view assigned citizen records."
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            <ButtonLink href="/dashboard" variant="secondary" size="sm">
+              Back to dashboard
+            </ButtonLink>
+            <ButtonLink href="/sign-in" variant="accent" size="sm">
+              Sign in as provider
+            </ButtonLink>
+          </div>
+        }
+        className="border-t border-line py-16"
+      />
+    );
+  }
+
   return (
     <div className="space-y-5">
       <Link href="/provider" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
@@ -120,7 +151,130 @@ function Overview({ citizenId }: { citizenId: string }) {
       </div>
 
       <FollowUps citizenId={citizenId} allowed={can("follow_ups")} followUps={data.follow_ups} latestAssessmentId={data.risk_assessments[0]?.id ?? null} />
+      <ProviderObservationsCard citizenId={citizenId} observations={data.provider_observations ?? []} />
     </>
+  );
+}
+
+const OBS_DOMAINS: Record<PreventiveConditionDomain, string> = {
+  respiratory_air_quality: "Respiratory / air-quality",
+  malaria_vector_borne: "Malaria / vector-borne",
+  water_hygiene: "Water & hygiene",
+  lifestyle_ncd: "Lifestyle & NCD prevention",
+};
+
+function ProviderObservationsCard({
+  citizenId,
+  observations,
+}: {
+  citizenId: string;
+  observations: ProviderPatientObservation[];
+}) {
+  const create = useCreateProviderObservation(citizenId);
+  const { notify } = useToast();
+  const [open, setOpen] = useState(false);
+  const [domain, setDomain] = useState<PreventiveConditionDomain>("respiratory_air_quality");
+  const [summary, setSummary] = useState("");
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!summary.trim()) return;
+    try {
+      await create.mutateAsync({ condition_domain: domain, observation_summary: summary, source: "provider_recorded" });
+      setSummary("");
+      setOpen(false);
+      notify({
+        tone: "success",
+        title: "Clinical observation recorded",
+        description: "Saved with provider_recorded provenance and aggregated into de-identified area signals.",
+      });
+    } catch {
+      /* shown inline */
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader
+        icon={<IndicatorIcon />}
+        title="Provider-recorded observations"
+        action={
+          <Button size="sm" variant="accent" onClick={() => setOpen(true)}>
+            Add observation
+          </Button>
+        }
+      />
+      {observations.length === 0 ? (
+        <StateBlock kind="empty" title="No provider observations yet" className="py-6" />
+      ) : (
+        <ol className="divide-y divide-line border-t border-line">
+          {observations.map((o) => (
+            <li key={o.id} className="py-3.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="rounded-full bg-sky-50 px-2.5 py-0.5 font-semibold text-sky-700">
+                  {OBS_DOMAINS[o.condition_domain]}
+                </span>
+                <span className="text-muted">{relativeTime(o.recorded_at)}</span>
+              </div>
+              <p className="mt-1.5 text-sm text-ink-soft">{o.observation_summary}</p>
+              <p className="mt-1 text-[11px] text-muted">
+                Source: {o.source} · {o.recorded_by} ({o.organization_name})
+              </p>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      <Dialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Add provider observation"
+        description="Stored with provider_recorded provenance; never overwrites the citizen's own inputs."
+      >
+        <form onSubmit={onSubmit} className="space-y-4">
+          <Field id="obs-domain" label="Preventive condition group">
+            <Select
+              id="obs-domain"
+              value={domain}
+              onChange={setDomain}
+              options={(Object.entries(OBS_DOMAINS) as [PreventiveConditionDomain, string][]).map(([k, label]) => ({
+                value: k,
+                label,
+              }))}
+            />
+          </Field>
+          <Field
+            id="obs-summary"
+            label="Structured clinical / preventive observation"
+            hint="Feeds de-identified area aggregation."
+          >
+            <textarea
+              id="obs-summary"
+              rows={3}
+              maxLength={500}
+              required
+              value={summary}
+              onChange={(e) => setSummary(e.target.value)}
+              placeholder="e.g. Seasonal respiratory symptoms observed; advised preventive air-quality steps."
+              className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm focus:border-accent-400 focus:outline-none focus:ring-4 focus:ring-accent-100"
+            />
+          </Field>
+          {create.isError && (
+            <p role="alert" className="text-sm text-high">
+              {create.error instanceof ApiRequestError ? create.error.message : "Could not record observation."}
+            </p>
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="accent" disabled={!summary.trim() || create.isPending}>
+              {create.isPending ? "Recording…" : "Save observation"}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+    </Card>
   );
 }
 
@@ -176,9 +330,15 @@ function FollowUps({
         <div className="grid gap-6 lg:grid-cols-2">
           <form onSubmit={submit} className="space-y-4">
             <Field id="fu-action" label="Action">
-              <select id="fu-action" className={inputClass} value={action} onChange={(e) => setAction(e.target.value as NewFollowUp["action_type"])}>
-                {Object.entries(ACTIONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
+              <Select
+                id="fu-action"
+                value={action}
+                onChange={setAction}
+                options={(Object.entries(ACTIONS) as [NewFollowUp["action_type"], string][]).map(([k, v]) => ({
+                  value: k,
+                  label: v,
+                }))}
+              />
             </Field>
             <Field id="fu-note" label="Note" hint="Structured, factual note. Avoid diagnoses and unnecessary personal details.">
               <textarea

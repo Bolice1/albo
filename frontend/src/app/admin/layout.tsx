@@ -1,6 +1,9 @@
 "use client";
 
 import { Skeleton, StateBlock } from "@/components/domain";
+import { AiCopilot } from "@/components/shell/ai-copilot";
+import { PortalTopbarActions } from "@/components/shell/portal-topbar-actions";
+import { QuickJumpSearch } from "@/components/shell/quick-jump";
 import { Logo } from "@/components/shell/sidebar";
 import { Button } from "@/components/ui/primitives";
 import { ScrollProgressBar } from "@/components/ui/reveal";
@@ -16,7 +19,9 @@ import {
   Link2,
   LogOut,
   Menu,
+  MessageCircle,
   ScrollText,
+  Settings,
   Shield,
   Users,
   X,
@@ -26,13 +31,26 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
 const ADMIN_NAV = [
-  { tab: "overview", label: "Overview", icon: LayoutGrid },
+  { tab: "overview", label: "Command", icon: LayoutGrid },
   { tab: "accounts", label: "Accounts & roles", icon: Users },
   { tab: "organizations", label: "Organizations", icon: Building2 },
   { tab: "assignments", label: "Assignments", icon: Link2 },
   { tab: "governance", label: "Governance", icon: FileCheck2 },
   { tab: "audit", label: "Audit log", icon: ScrollText },
+  { tab: "assistant", label: "Albo assistant", icon: MessageCircle },
+  { tab: "settings", label: "Settings", icon: Settings },
 ] as const;
+
+const ADMIN_QUICK_LINKS = [
+  { href: "/admin", label: "Command", keywords: "home overview dashboard command center kpis" },
+  { href: "/admin?tab=accounts", label: "Accounts & roles", keywords: "users suspend reactivate roles" },
+  { href: "/admin?tab=organizations", label: "Organizations & clinics", keywords: "hospitals health centers register credentials" },
+  { href: "/admin?tab=assignments", label: "Provider assignments", keywords: "care links doctors clinics" },
+  { href: "/admin?tab=governance", label: "Governance & kill switches", keywords: "feature flags risk rules consent policy" },
+  { href: "/admin?tab=audit", label: "Audit log", keywords: "compliance history rwanda law metadata" },
+  { href: "/admin?tab=assistant", label: "Albo governance assistant", keywords: "ai chat compliance oversight" },
+  { href: "/admin?tab=settings", label: "Settings & preferences", keywords: "profile password language notifications privacy" },
+];
 
 export default function AdminPortalLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -105,14 +123,6 @@ function AdminShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const initials =
-    me?.display_name
-      .split(" ")
-      .map((s) => s[0])
-      .slice(0, 2)
-      .join("")
-      .toUpperCase() ?? "PA";
-
   const renderSidebar = (onSelect?: () => void) => (
     <nav aria-label="Admin navigation" className="flex h-full flex-col px-4 py-6">
       <div className="mb-6 flex items-center justify-between px-3">
@@ -132,14 +142,14 @@ function AdminShell({ children }: { children: React.ReactNode }) {
                 onClick={onSelect}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-3 rounded-full px-4 py-2.5 text-sm transition-all duration-200",
+                  "relative flex items-center gap-3 px-4 py-2.5 text-sm transition-colors duration-200",
                   active
-                    ? "bg-white font-semibold text-sky-700 ring-1 ring-sky-200/80"
+                    ? "nav-dock-active font-semibold text-sky-700"
                     : "text-muted hover:text-ink",
                 )}
               >
                 <Icon className={cn("size-[18px]", active ? "text-accent-600" : "text-muted")} aria-hidden />
-                {label}
+                <span className="flex-1 truncate">{label}</span>
               </Link>
             </li>
           );
@@ -149,7 +159,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
       <div className="mt-auto space-y-3 pt-6">
         <div className="rounded-2xl bg-accent-50/75 px-3.5 py-3 text-[11px] text-ink-soft">
           <p className="flex items-center gap-1.5 font-semibold text-ink">
-            <Shield className="size-3.5 text-accent-600" aria-hidden /> FR-035 isolated
+            <Shield className="size-3.5 text-accent-600" aria-hidden /> Privacy isolated
           </p>
           <p className="mt-0.5 text-muted">Zero access to personal health records.</p>
         </div>
@@ -173,7 +183,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-dvh bg-white">
       <ScrollProgressBar />
       {/* Desktop fixed left sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-line bg-[#f8fbff] lg:block">
+      <aside className="hidden w-64 shrink-0 border-r border-line bg-[#eef6ff] lg:block">
         <div className="sticky top-0 h-dvh">{renderSidebar()}</div>
       </aside>
 
@@ -181,7 +191,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div className="fixed inset-0 bg-ink/30 backdrop-blur-xs" onClick={() => setDrawerOpen(false)} />
-          <aside className="relative z-10 h-full w-64 border-r border-line bg-[#f8fbff]">
+          <aside className="relative z-10 h-full w-64 border-r border-line bg-[#eef6ff]">
             <button
               type="button"
               aria-label="Close navigation"
@@ -198,36 +208,37 @@ function AdminShell({ children }: { children: React.ReactNode }) {
       {/* Main dashboard column */}
       <div className="flex min-w-0 flex-1 flex-col bg-white">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-line bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <button
               type="button"
               aria-label="Open navigation"
               onClick={() => setDrawerOpen(true)}
-              className="grid size-10 place-items-center rounded-full border border-line bg-white text-ink-soft lg:hidden"
+              className="grid size-10 shrink-0 place-items-center rounded-full border border-line bg-white text-ink-soft lg:hidden"
             >
               <Menu className="size-4" aria-hidden />
             </button>
-            <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
-              <span className="size-2 rounded-full bg-low" aria-hidden />
-              Platform governance workspace
-            </span>
+            <QuickJumpSearch
+              id="admin-search"
+              items={ADMIN_QUICK_LINKS}
+              placeholder="Jump to organizations, accounts, governance, audit…"
+            />
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="grid size-8 place-items-center rounded-full bg-sky-100 text-xs font-semibold text-sky-700">
-              {initials}
-            </span>
-            <div className="hidden text-left sm:block">
-              <p className="text-xs font-semibold leading-tight text-ink">{me?.display_name}</p>
-              <p className="text-[11px] leading-tight text-muted">@{me?.handle}</p>
-            </div>
-          </div>
+          <PortalTopbarActions
+            settingsHref="/admin?tab=settings"
+            roleLabel="Platform Creator & Admin"
+            onSignOut={() => {
+              void qc.invalidateQueries({ queryKey: qk.me });
+              void onSignOut();
+            }}
+          />
         </header>
 
         <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6 lg:px-8">
           {children}
         </main>
       </div>
+      {activeTab !== "assistant" && <AiCopilot forceRole="admin" />}
     </div>
   );
 }

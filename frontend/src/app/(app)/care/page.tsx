@@ -1,15 +1,17 @@
 "use client";
 
 import { Skeleton, StateBlock } from "@/components/domain";
+import { ClinicCheckInDialog } from "@/components/domain/clinic-checkin-dialog";
 import { FacilityMap } from "@/components/domain/facility-map";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, Field, Segmented, inputClass } from "@/components/ui/primitives";
 import { ScrollLine } from "@/components/ui/reveal";
+import { Select } from "@/components/ui/select";
 import { CareMapIcon, ProviderIcon } from "@/components/ui/section-icons";
 import { useCreateReferral, useFacilities, useProviders } from "@/lib/api/hooks";
 import type { Facility } from "@/lib/api/types";
 import { cn, relativeTime } from "@/lib/format";
-import { ArrowUpRight, Clock, Phone, Search } from "lucide-react";
+import { ArrowUpRight, Clock, Phone, QrCode, Search } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 
 const STALE_AFTER_DAYS = 90;
@@ -22,6 +24,7 @@ export default function FindCarePage() {
   const { data: providers, isLoading: providersLoading } = useProviders(deferredQ);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [referralOpen, setReferralOpen] = useState(false);
+  const [checkInOpen, setCheckInOpen] = useState(false);
   const selected = data?.find((f) => f.id === selectedId) ?? null;
 
   const isStale = (f: Facility) => Date.now() - new Date(f.last_verified_at).getTime() > STALE_AFTER_DAYS * 86_400_000;
@@ -50,6 +53,15 @@ export default function FindCarePage() {
             ? "Facility details come from the listed source. Always confirm before travelling."
             : "Public verified provider directory. Confirm availability before visiting."}
         </p>
+
+        <div className="mb-4 flex items-center justify-between gap-2 border-l-2 border-sky-500 bg-sky-50/60 px-3.5 py-2.5 text-xs">
+          <p className="text-ink-soft">
+            Visiting an Albo clinic? <strong className="text-ink">Scan its QR code</strong> to select your doctor or nurse.
+          </p>
+          <Button type="button" variant="accent" size="sm" onClick={() => setCheckInOpen(true)} className="shrink-0">
+            <QrCode className="size-3.5" aria-hidden /> Scan clinic
+          </Button>
+        </div>
 
         <div className="relative mb-4">
           <label htmlFor="facility-search" className="sr-only">
@@ -139,6 +151,7 @@ export default function FindCarePage() {
       </div>
 
       <ReferralDialog facility={referralOpen ? selected : null} onClose={() => setReferralOpen(false)} />
+      <ClinicCheckInDialog open={checkInOpen} onClose={() => setCheckInOpen(false)} />
     </div>
   );
 }
@@ -234,9 +247,12 @@ function ReferralDialog({ facility, onClose }: { facility: Facility | null; onCl
           }}
         >
           <Field id="reason" label="Reason">
-            <select id="reason" className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)}>
-              {REASONS.map((r) => <option key={r}>{r}</option>)}
-            </select>
+            <Select
+              id="reason"
+              value={reason}
+              onChange={setReason}
+              options={REASONS.map((r) => ({ value: r, label: r }))}
+            />
           </Field>
           <Field id="date" label="Preferred date" optional>
             <input id="date" type="date" className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />

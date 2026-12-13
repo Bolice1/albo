@@ -20,19 +20,35 @@ import type {
   AdminProviderAssignment,
   AdminRuleVersion,
   AppRole,
+  AreaEntryCheckResult,
+  AreaPreventiveAdvisory,
+  BatchAreaUploadResult,
+  CitizenClinicConnectInput,
+  CitizenProviderConfirmation,
+  ClinicCheckInProfile,
   ConsentPurpose,
   ConsentRecord,
   AssignedCitizen,
   AssistantConversation,
   AssistantTurn,
   Consultation,
+  CreatedOrganizationResult,
   DeviceSource,
+  FacilityAreaObservation,
+  FacilityStaffActivityEvent,
   NewCheckIn,
+  NewFacilityAreaObservation,
   NewFollowUp,
+  NewOrganizationProvider,
+  NewProviderObservation,
+  OrganizationProvider,
+  PreventiveConditionDomain,
   ProviderCitizenOverview,
   ProviderFollowUp,
+  ProviderPatientObservation,
   PublicProvider,
   RegionalIndicator,
+  RegisteredProviderResult,
   ReportAccessGrant,
   ReportFormat,
   WellbeingCheckIn,
@@ -112,6 +128,28 @@ export interface AlboApi {
   listAssignedCitizens(): Promise<AssignedCitizen[]>;
   getCitizenOverview(citizenId: string): Promise<ProviderCitizenOverview>;
   createFollowUp(citizenId: string, input: NewFollowUp): Promise<ProviderFollowUp>;
+  createProviderObservation(citizenId: string, input: NewProviderObservation): Promise<ProviderPatientObservation>;
+  listFacilityAreaObservations(): Promise<FacilityAreaObservation[]>;
+  submitFacilityAreaObservation(input: NewFacilityAreaObservation): Promise<FacilityAreaObservation>;
+  uploadFacilityAreaCsvBatch(input: {
+    csvText: string;
+    facility_name: string;
+    facility_type: NewFacilityAreaObservation["facility_type"];
+  }): Promise<BatchAreaUploadResult>;
+  listOrganizationProviders(): Promise<OrganizationProvider[]>;
+  registerOrganizationProvider(input: NewOrganizationProvider): Promise<RegisteredProviderResult>;
+  toggleOrganizationProviderStatus(providerId: string): Promise<OrganizationProvider>;
+  listFacilityStaffActivity(): Promise<FacilityStaffActivityEvent[]>;
+  listCitizenProviderConfirmations(): Promise<CitizenProviderConfirmation[]>;
+  respondCitizenProviderConfirmation(
+    assignmentId: string,
+    decision: "confirmed" | "declined" | "revoked",
+  ): Promise<CitizenProviderConfirmation>;
+  getFacilityCheckInCode(): Promise<ClinicCheckInProfile>;
+  lookupClinicByCode(code: string): Promise<ClinicCheckInProfile>;
+  connectCitizenToClinicProvider(input: CitizenClinicConnectInput): Promise<CitizenProviderConfirmation>;
+  listAreaAdvisories(): Promise<AreaPreventiveAdvisory[]>;
+  checkAreaEntryAdvisory(areaCode: string): Promise<AreaEntryCheckResult>;
   listDeviceSources(): Promise<DeviceSource[]>;
   listRegionalIndicators(): Promise<RegionalIndicator[]>;
   /* Platform Admin (FR-035: zero automatic health-record access) */
@@ -120,11 +158,18 @@ export interface AlboApi {
   adminAssignRole(accountId: string, roleCode: AppRole): Promise<AdminAccount>;
   adminRevokeRole(accountId: string, roleCode: AppRole): Promise<AdminAccount>;
   adminListOrganizations(): Promise<AdminOrganization[]>;
-  adminCreateOrganization(input: { name: string; type: AdminOrganization["type"]; administrative_area: string }): Promise<AdminOrganization>;
+  adminCreateOrganization(input: {
+    name: string;
+    type: AdminOrganization["type"];
+    administrative_area: string;
+    official_email?: string;
+  }): Promise<CreatedOrganizationResult>;
+  adminToggleOrganizationStatus(orgId: string): Promise<AdminOrganization>;
   adminListAssignments(): Promise<AdminProviderAssignment[]>;
   adminCreateAssignment(input: { provider_name: string; citizen_handle: string; organization_name: string; allowed_scopes: AdminProviderAssignment["allowed_scopes"] }): Promise<AdminProviderAssignment>;
   adminEndAssignment(assignmentId: string): Promise<AdminProviderAssignment>;
   adminListRuleVersions(): Promise<AdminRuleVersion[]>;
+  adminUpdateRuleVersionStatus(ruleId: string, status: AdminRuleVersion["status"]): Promise<AdminRuleVersion>;
   adminListAuditEvents(): Promise<AdminAuditEvent[]>;
   adminTriggerEnvironmentIngest(): Promise<{ ingested: number; area_count: number; triggered_at: string }>;
 }
@@ -153,12 +198,26 @@ const clone = <T,>(v: T): T => structuredClone(v);
 
 const PERSONA_STORAGE_KEY = "albo.mock.persona";
 
-const PERSONAS: Record<"citizen" | "platform_admin", Me> = {
+export type MockPersona = "citizen" | "provider" | "facility_user" | "platform_admin";
+
+const PERSONAS: Record<MockPersona, Me> = {
   citizen: {
     id: "usr_synthetic_001",
     display_name: "Demo Citizen",
     handle: "demo_citizen",
     roles: ["citizen"],
+  },
+  provider: {
+    id: "usr_synthetic_201",
+    display_name: "Demo Nurse Practitioner A",
+    handle: "demo_nurse",
+    roles: ["provider"],
+  },
+  facility_user: {
+    id: "usr_synthetic_301",
+    display_name: "Demo Clinic Official",
+    handle: "demo_clinic_official",
+    roles: ["facility_user"],
   },
   platform_admin: {
     id: "usr_synthetic_900",
@@ -168,9 +227,19 @@ const PERSONAS: Record<"citizen" | "platform_admin", Me> = {
   },
 };
 
-let activePersona: "citizen" | "platform_admin" = "citizen";
+let activePersona: MockPersona = "citizen";
+let customProviderProfile: Me | null = null;
+let customFacilityProfile: Me | null = null;
 
-export function setMockPersona(persona: "citizen" | "platform_admin") {
+export function setMockProviderProfile(profile: Me | null) {
+  customProviderProfile = profile;
+}
+
+export function setMockFacilityProfile(profile: Me | null) {
+  customFacilityProfile = profile;
+}
+
+export function setMockPersona(persona: MockPersona) {
   activePersona = persona;
   if (typeof window !== "undefined") {
     try {
@@ -181,11 +250,16 @@ export function setMockPersona(persona: "citizen" | "platform_admin") {
   }
 }
 
-function readMockPersona(): "citizen" | "platform_admin" {
+function readMockPersona(): MockPersona {
   if (typeof window !== "undefined") {
     try {
       const stored = window.sessionStorage.getItem(PERSONA_STORAGE_KEY);
-      if (stored === "platform_admin" || stored === "citizen") {
+      if (
+        stored === "platform_admin" ||
+        stored === "facility_user" ||
+        stored === "provider" ||
+        stored === "citizen"
+      ) {
         activePersona = stored;
       }
     } catch {
@@ -201,6 +275,8 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
   const currentMe = (): Me => {
     const persona = readMockPersona();
     if (persona === "platform_admin") return PERSONAS.platform_admin;
+    if (persona === "facility_user") return customFacilityProfile ?? PERSONAS.facility_user;
+    if (persona === "provider") return customProviderProfile ?? PERSONAS.provider;
     return db.me;
   };
   const requireAdmin = () => {
@@ -590,6 +666,7 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
           : [],
         risk_assessments: scopes.has("risk_assessments") ? db.riskAssessments.slice(0, 2) : [],
         follow_ups: scopes.has("follow_ups") ? (db.followUps[citizenId] ?? []) : [],
+        provider_observations: db.providerObservations[citizenId] ?? [],
       });
     },
     async createFollowUp(citizenId, input) {
@@ -606,10 +683,489 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
         ...input,
         note,
         created_at: new Date().toISOString(),
-        provider_name: db.me.display_name,
+        provider_name: currentMe().display_name,
       };
       (db.followUps[citizenId] ??= []).unshift(row);
       return clone(row);
+    },
+    async createProviderObservation(citizenId, input) {
+      await wait();
+      const citizen = db.assignedCitizens.find((a) => a.citizen_user_id === citizenId);
+      if (!citizen) throw new ApiRequestError("NOT_FOUND", "This record is not available to you.", 404);
+      const summary = input.observation_summary.trim();
+      if (!summary || summary.length > 500) {
+        throw new ApiRequestError("VALIDATION_ERROR", "Provide a structured summary of 1–500 characters.", 422);
+      }
+      const matchedArea = db.regional.find((r) => r.area_name === citizen.administrative_area);
+      const areaCode = matchedArea?.area_code ?? "DD-N";
+      const row: ProviderPatientObservation = {
+        id: nextId("pob"),
+        citizen_user_id: citizenId,
+        area_code: areaCode,
+        condition_domain: input.condition_domain,
+        observation_summary: summary,
+        source: input.source ?? "provider_recorded",
+        organization_name: citizen.organization_name,
+        recorded_by: currentMe().display_name,
+        recorded_at: new Date().toISOString(),
+      };
+      (db.providerObservations[citizenId] ??= []).unshift(row);
+      const adv = db.areaAdvisories.find((a) => a.area_code === areaCode && !a.suppressed);
+      if (adv && adv.provider_institution_count !== null) {
+        adv.provider_institution_count += 1;
+        adv.updated_at = row.recorded_at;
+        if (adv.provider_institution_count >= 12) adv.advisory_level = "elevated";
+        else if (adv.provider_institution_count >= 6 && adv.advisory_level === "routine") adv.advisory_level = "watch";
+      }
+      return clone(row);
+    },
+    async listFacilityAreaObservations() {
+      await wait();
+      return clone(db.facilityAreaObservations);
+    },
+    async submitFacilityAreaObservation(input) {
+      await wait();
+      if (!input.facility_name.trim()) {
+        throw new ApiRequestError("VALIDATION_ERROR", "Enter the clinic or institution name.", 422);
+      }
+      if (!Number.isFinite(input.case_count) || input.case_count < 1 || input.case_count > 500) {
+        throw new ApiRequestError("VALIDATION_ERROR", "Case count must be between 1 and 500.", 422);
+      }
+      const area = db.regional.find((r) => r.area_code === input.area_code);
+      if (!area) throw notFound();
+      const row: FacilityAreaObservation = {
+        id: nextId("fao"),
+        area_code: area.area_code,
+        area_name: area.area_name,
+        condition_domain: input.condition_domain,
+        case_count: Math.round(input.case_count),
+        facility_name: input.facility_name.trim(),
+        facility_type: input.facility_type,
+        submitted_at: new Date().toISOString(),
+      };
+      db.facilityAreaObservations.unshift(row);
+
+      const adv = db.areaAdvisories.find((a) => a.area_code === area.area_code);
+      if (adv && !adv.suppressed) {
+        adv.provider_institution_count = (adv.provider_institution_count ?? 0) + row.case_count;
+        adv.condition_domain = row.condition_domain;
+        adv.updated_at = row.submitted_at;
+        if (adv.provider_institution_count >= 12) {
+          adv.advisory_level = "elevated";
+          adv.headline =
+            row.condition_domain === "malaria_vector_borne"
+              ? "Elevated mosquito-borne preventive advisory"
+              : row.condition_domain === "water_hygiene"
+                ? "Elevated water-hygiene preventive advisory"
+                : row.condition_domain === "respiratory_air_quality"
+                  ? "Elevated respiratory & air-quality advisory"
+                  : "Elevated preventive lifestyle advisory";
+        } else if (adv.provider_institution_count >= 6) {
+          adv.advisory_level = "watch";
+        }
+        if (area.elevated_share !== null) {
+          area.elevated_share = Math.min(0.45, Number((area.elevated_share + 0.03).toFixed(2)));
+        }
+      }
+      return clone(row);
+    },
+    async listAreaAdvisories() {
+      await wait();
+      return clone(db.areaAdvisories);
+    },
+    async uploadFacilityAreaCsvBatch({ csvText, facility_name, facility_type }) {
+      await wait();
+      const lines = csvText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length < 2) {
+        throw new ApiRequestError(
+          "VALIDATION_ERROR",
+          "CSV must include a header row (area_code,condition_domain,case_count) and at least one data row.",
+          422,
+        );
+      }
+      const headers = lines[0].split(",").map((h) => h.trim().toLowerCase());
+      const forbiddenPii = ["name", "patient_name", "full_name", "email", "phone", "national_id", "nid", "dob", "address"];
+      const leaked = headers.find((h) => forbiddenPii.includes(h));
+      if (leaked) {
+        throw new ApiRequestError(
+          "VALIDATION_ERROR",
+          `Upload rejected for privacy (FR-044): remove personal identity column "${leaked}". Only anonymized area counts are permitted.`,
+          422,
+        );
+      }
+      const areaIdx = headers.indexOf("area_code");
+      const domainIdx = headers.indexOf("condition_domain");
+      const countIdx = headers.indexOf("case_count");
+      if (areaIdx < 0 || domainIdx < 0 || countIdx < 0) {
+        throw new ApiRequestError(
+          "VALIDATION_ERROR",
+          "Required columns: area_code, condition_domain, case_count.",
+          422,
+        );
+      }
+      const allowedDomains = new Set<PreventiveConditionDomain>([
+        "malaria_vector_borne",
+        "respiratory_air_quality",
+        "water_hygiene",
+        "lifestyle_ncd",
+      ]);
+      const observations: FacilityAreaObservation[] = [];
+      const updatedAreas = new Set<string>();
+      for (let i = 1; i < lines.length; i++) {
+        const cols = lines[i].split(",").map((c) => c.trim());
+        const areaCode = cols[areaIdx]?.toUpperCase();
+        const domain = cols[domainIdx] as PreventiveConditionDomain;
+        const count = Number(cols[countIdx]);
+        const area = db.regional.find((r) => r.area_code === areaCode);
+        if (!area || !allowedDomains.has(domain) || !Number.isFinite(count) || count < 1) {
+          continue;
+        }
+        const row: FacilityAreaObservation = {
+          id: nextId("fao"),
+          area_code: area.area_code,
+          area_name: area.area_name,
+          condition_domain: domain,
+          case_count: Math.round(count),
+          facility_name: facility_name.trim() || "Demo Hills Health Centre",
+          facility_type,
+          submitted_at: new Date().toISOString(),
+        };
+        db.facilityAreaObservations.unshift(row);
+        observations.push(row);
+        updatedAreas.add(area.area_name);
+
+        const adv = db.areaAdvisories.find((a) => a.area_code === area.area_code);
+        if (adv && !adv.suppressed) {
+          adv.provider_institution_count = (adv.provider_institution_count ?? 0) + row.case_count;
+          adv.condition_domain = domain;
+          adv.updated_at = row.submitted_at;
+          if (adv.provider_institution_count >= 12) {
+            adv.advisory_level = "elevated";
+            adv.headline =
+              domain === "malaria_vector_borne"
+                ? "Elevated mosquito-borne preventive advisory"
+                : domain === "water_hygiene"
+                  ? "Elevated water-hygiene preventive advisory"
+                  : domain === "respiratory_air_quality"
+                    ? "Elevated respiratory & air-quality advisory"
+                    : "Elevated preventive lifestyle advisory";
+          } else if (adv.provider_institution_count >= 6) {
+            adv.advisory_level = "watch";
+          }
+        }
+      }
+      if (observations.length === 0) {
+        throw new ApiRequestError(
+          "VALIDATION_ERROR",
+          "No valid rows found. Use area codes like DD-N, DD-E, DD-S and condition domains like malaria_vector_borne.",
+          422,
+        );
+      }
+      return clone({
+        accepted_rows: observations.length,
+        updated_areas: Array.from(updatedAreas),
+        observations,
+      });
+    },
+    async listOrganizationProviders() {
+      await wait();
+      return clone(db.organizationProviders);
+    },
+    async registerOrganizationProvider(input) {
+      await wait();
+      const org = db.adminOrganizations[0];
+      if (!org || org.status !== "active") {
+        throw new ApiRequestError("FORBIDDEN", "Only active admin-approved organizations can register providers.", 403);
+      }
+      const name = input.display_name.trim();
+      const handle = input.handle.trim().toLowerCase().replace(/[^a-z0-9_]/g, "_");
+      if (!name || !handle) {
+        throw new ApiRequestError("VALIDATION_ERROR", "Provider display name and handle are required.", 422);
+      }
+      const onboardingEmail = (input.email?.trim().toLowerCase() || `${handle}@demo-hills.albo.example`);
+      const suffix = String(++seq);
+      const inviteCode = `ALBO-INV-${suffix}`;
+      const temporaryPassword = `AlboTemp#${suffix}a`;
+      const now = new Date().toISOString();
+      const expiresAt = new Date(Date.now() + 72 * 3_600_000).toISOString();
+
+      const row: OrganizationProvider = {
+        id: nextId("oprv"),
+        organization_id: org.id,
+        organization_name: org.name,
+        display_name: name,
+        handle,
+        email: onboardingEmail,
+        role: input.role,
+        specialty: input.specialty.trim() || "Preventive Primary Care",
+        status: "active",
+        invite_status: "pending_activation",
+        last_active_at: null,
+        registered_at: now,
+      };
+      db.organizationProviders.unshift(row);
+      db.publicProviders.unshift({
+        id: nextId("prv"),
+        display_name: row.display_name,
+        role: row.role,
+        specialty: row.specialty,
+        organization_name: org.name,
+        administrative_area: org.administrative_area,
+        languages: ["English", "Kinyarwanda"],
+        verified_source: `${org.name} (Admin-verified org)`,
+        accepting_referrals: true,
+      });
+      org.member_count += 1;
+      db.facilityStaffActivity.unshift({
+        id: nextId("fsa"),
+        provider_name: row.display_name,
+        provider_handle: row.handle,
+        action_type: "facility.provider_invited",
+        summary: `Issued one-time onboarding credential (${inviteCode}) under ${org.name}`,
+        outcome: "allowed",
+        occurred_at: now,
+      });
+      db.adminAuditEvents.unshift({
+        id: nextId("aud"),
+        event_type: "facility.provider.registered",
+        actor_role: "facility_user",
+        target_type: "organization_membership",
+        outcome: "allowed",
+        request_id: nextId("req"),
+        occurred_at: now,
+      });
+      return clone({
+        provider: row,
+        onboarding_email: onboardingEmail,
+        temporary_password: temporaryPassword,
+        invite_code: inviteCode,
+        expires_at: expiresAt,
+      });
+    },
+    async toggleOrganizationProviderStatus(providerId) {
+      await wait();
+      const row = db.organizationProviders.find((p) => p.id === providerId);
+      if (!row) throw notFound();
+      row.status = row.status === "active" ? "inactive" : "active";
+      db.facilityStaffActivity.unshift({
+        id: nextId("fsa"),
+        provider_name: row.display_name,
+        provider_handle: row.handle,
+        action_type: "facility.provider_status_changed",
+        summary: `Account status changed to ${row.status} by organization official`,
+        outcome: "allowed",
+        occurred_at: new Date().toISOString(),
+      });
+      return clone(row);
+    },
+    async listFacilityStaffActivity() {
+      await wait();
+      return clone(db.facilityStaffActivity);
+    },
+    async listCitizenProviderConfirmations() {
+      await wait();
+      return clone(db.citizenProviderConfirmations);
+    },
+    async respondCitizenProviderConfirmation(assignmentId, decision) {
+      await wait();
+      const row = db.citizenProviderConfirmations.find((c) => c.assignment_id === assignmentId);
+      if (!row) throw notFound();
+      row.confirmation_status = decision;
+      row.responded_at = new Date().toISOString();
+      db.activity.unshift({
+        id: nextId("act"),
+        kind: "notification",
+        label:
+          decision === "confirmed"
+            ? `Confirmed sharing with ${row.provider_name}`
+            : decision === "revoked"
+              ? `Revoked sharing with ${row.provider_name}`
+              : `Declined assignment from ${row.provider_name}`,
+        detail: `${row.organization_name} · ${row.allowed_scopes.join(", ")}`,
+        at: row.responded_at,
+        outcome: "done",
+      });
+      return clone(row);
+    },
+    async getFacilityCheckInCode() {
+      await wait();
+      const org = db.adminOrganizations[0] ?? {
+        id: "org-1",
+        name: "Demo Hills Health Centre",
+        type: "health_center" as const,
+        administrative_area: "Demo District North",
+      };
+      const code = "ALBO-DHHC-4821";
+      return clone({
+        clinic_code: code,
+        organization_id: org.id,
+        organization_name: org.name,
+        organization_type: org.type,
+        administrative_area: org.administrative_area,
+        qr_payload: `albo://clinic-checkin/${code}`,
+        providers: db.organizationProviders.filter((p) => p.status === "active"),
+      });
+    },
+    async lookupClinicByCode(rawCode) {
+      await wait();
+      const cleaned = rawCode
+        .trim()
+        .toUpperCase()
+        .replace(/^ALBO:\/\/CLINIC-CHECKIN\//, "");
+      if (!cleaned) {
+        throw new ApiRequestError("VALIDATION_ERROR", "Enter or scan a clinic check-in code.", 422);
+      }
+
+      const demoDirectory: Record<
+        string,
+        { orgId: string; name: string; type: AdminOrganization["type"]; area: string; extraProviders?: OrganizationProvider[] }
+      > = {
+        "ALBO-DHHC-4821": {
+          orgId: "org-1",
+          name: "Demo Hills Health Centre",
+          type: "health_center",
+          area: "Demo District North",
+        },
+        "ALBO-DVCC-7104": {
+          orgId: "org-2",
+          name: "Demo Valley Community Clinic",
+          type: "clinic",
+          area: "Demo District East",
+          extraProviders: [
+            {
+              id: "orgp-dv-1",
+              organization_id: "org-2",
+              organization_name: "Demo Valley Community Clinic",
+              display_name: "Dr. Synthetic Clinician M",
+              handle: "dr_valley_m",
+              email: "dr_valley_m@valley-clinic.albo.example",
+              role: "provider",
+              specialty: "Vector-Borne & Preventive Medicine",
+              status: "active",
+              invite_status: "active",
+              last_active_at: "2026-12-12T09:15:00Z",
+              registered_at: "2026-10-12T08:00:00Z",
+            },
+            {
+              id: "orgp-dv-2",
+              organization_id: "org-2",
+              organization_name: "Demo Valley Community Clinic",
+              display_name: "Nurse Synthetic Care G",
+              handle: "nurse_valley_g",
+              email: "nurse_valley_g@valley-clinic.albo.example",
+              role: "community_health_worker",
+              specialty: "Community Maternal & Preventive Follow-Up",
+              status: "active",
+              invite_status: "active",
+              last_active_at: "2026-12-12T08:40:00Z",
+              registered_at: "2026-10-19T10:30:00Z",
+            },
+          ],
+        },
+      };
+
+      const match = demoDirectory[cleaned];
+      if (!match) {
+        throw new ApiRequestError(
+          "NOT_FOUND",
+          `No verified Albo health center found for code "${cleaned}". Try ALBO-DHHC-4821 or ALBO-DVCC-7104.`,
+          404,
+        );
+      }
+
+      const providers = match.extraProviders
+        ? match.extraProviders
+        : db.organizationProviders.filter((p) => p.status === "active");
+
+      return clone({
+        clinic_code: cleaned,
+        organization_id: match.orgId,
+        organization_name: match.name,
+        organization_type: match.type,
+        administrative_area: match.area,
+        qr_payload: `albo://clinic-checkin/${cleaned}`,
+        providers,
+      });
+    },
+    async connectCitizenToClinicProvider(input) {
+      await wait();
+      if (!input.allowed_scopes.length) {
+        throw new ApiRequestError(
+          "VALIDATION_ERROR",
+          "Select at least one sharing scope before connecting to a healthcare official.",
+          422,
+        );
+      }
+      const clinic = await this.lookupClinicByCode(input.clinic_code);
+      const provider = clinic.providers.find((p) => p.id === input.provider_id);
+      if (!provider) {
+        throw new ApiRequestError("NOT_FOUND", "Selected healthcare official is not active at this clinic.", 404);
+      }
+      const now = new Date().toISOString();
+      const existing = db.citizenProviderConfirmations.find(
+        (c) => c.provider_name === provider.display_name && c.organization_name === clinic.organization_name,
+      );
+      let result: CitizenProviderConfirmation;
+      if (existing) {
+        existing.allowed_scopes = [...input.allowed_scopes];
+        existing.confirmation_status = "confirmed";
+        existing.responded_at = now;
+        result = existing;
+      } else {
+        result = {
+          assignment_id: nextId("asg"),
+          provider_name: provider.display_name,
+          provider_role: provider.role,
+          organization_name: clinic.organization_name,
+          allowed_scopes: [...input.allowed_scopes],
+          confirmation_status: "confirmed",
+          requested_at: now,
+          responded_at: now,
+        };
+        db.citizenProviderConfirmations.unshift(result);
+      }
+
+      db.facilityStaffActivity.unshift({
+        id: nextId("fsa"),
+        provider_name: provider.display_name,
+        provider_handle: provider.handle,
+        action_type: "citizen.clinic_checkin",
+        summary: `Citizen scanned clinic code (${clinic.clinic_code}) and granted scoped care connection`,
+        outcome: "allowed",
+        occurred_at: now,
+      });
+      db.activity.unshift({
+        id: nextId("act"),
+        kind: "notification",
+        label: `Connected to ${provider.display_name} via clinic check-in`,
+        detail: `${clinic.organization_name} · ${input.allowed_scopes.join(", ")}`,
+        at: now,
+        outcome: "done",
+      });
+      return clone(result);
+    },
+    async checkAreaEntryAdvisory(areaCode) {
+      await wait();
+      if (!hasConsent("environmental_context")) {
+        return { notified: false, consent_required: true, advisory: null };
+      }
+      const adv = db.areaAdvisories.find((a) => a.area_code === areaCode) ?? null;
+      if (!adv || adv.suppressed || adv.advisory_level === "routine" || !adv.advisory_level) {
+        return { notified: false, consent_required: false, advisory: adv ? clone(adv) : null };
+      }
+      const notif: NotificationItem = {
+        id: nextId("ntf"),
+        category: "reminder",
+        title: `${adv.area_name}: ${adv.headline}`,
+        body: `${adv.environmental_driver ?? "Environmental conditions"} combined with de-identified area signals. ${adv.precautions[0] ?? "Take preventive precautions."} (Preventive advisory, not a diagnosis.)`,
+        created_at: new Date().toISOString(),
+        read_at: null,
+      };
+      db.notifications.unshift(notif);
+      return { notified: true, consent_required: false, advisory: clone(adv) };
     },
     async listDeviceSources() { await wait(); return clone(db.devices); },
     async listRegionalIndicators() { await wait(); return clone(db.regional); },
@@ -671,6 +1227,13 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
       requireAdmin();
       const name = input.name.trim();
       if (!name) throw new ApiRequestError("VALIDATION_ERROR", "Enter an organization name.", 422);
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      const suffix = String(++seq);
+      const officialEmail = input.official_email?.trim().toLowerCase() || `official@${slug || "clinic"}.albo.example`;
+      const temporaryPassword = `AlboOrg#${suffix}x`;
+      const inviteCode = `ALBO-ORG-${suffix}`;
+      const expiresAt = new Date(Date.now() + 72 * 3_600_000).toISOString();
+
       const org: AdminOrganization = {
         id: nextId("org"),
         name,
@@ -683,6 +1246,29 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
       db.adminAuditEvents.unshift({
         id: nextId("aud"),
         event_type: "admin.organization.created",
+        actor_role: "platform_admin",
+        target_type: "organization",
+        outcome: "allowed",
+        request_id: nextId("req"),
+        occurred_at: new Date().toISOString(),
+      });
+      return clone({
+        organization: org,
+        official_email: officialEmail,
+        temporary_password: temporaryPassword,
+        invite_code: inviteCode,
+        expires_at: expiresAt,
+      });
+    },
+    async adminToggleOrganizationStatus(orgId) {
+      await wait();
+      requireAdmin();
+      const org = db.adminOrganizations.find((o) => o.id === orgId);
+      if (!org) throw notFound();
+      org.status = org.status === "active" ? "inactive" : "active";
+      db.adminAuditEvents.unshift({
+        id: nextId("aud"),
+        event_type: `admin.organization.status.${org.status}`,
         actor_role: "platform_admin",
         target_type: "organization",
         outcome: "allowed",
@@ -736,6 +1322,24 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
       return clone(a);
     },
     async adminListRuleVersions() { await wait(); requireAdmin(); return clone(db.adminRuleVersions); },
+    async adminUpdateRuleVersionStatus(ruleId, status) {
+      await wait();
+      requireAdmin();
+      const rule = db.adminRuleVersions.find((r) => r.id === ruleId);
+      if (!rule) throw notFound();
+      rule.status = status;
+      if (status === "active") rule.approved_at = new Date().toISOString();
+      db.adminAuditEvents.unshift({
+        id: nextId("aud"),
+        event_type: `admin.rule_version.${status}`,
+        actor_role: "platform_admin",
+        target_type: "rule_model_version",
+        outcome: "allowed",
+        request_id: nextId("req"),
+        occurred_at: new Date().toISOString(),
+      });
+      return clone(rule);
+    },
     async adminListAuditEvents() { await wait(); requireAdmin(); return clone(db.adminAuditEvents); },
     async adminTriggerEnvironmentIngest() {
       await wait();
@@ -874,6 +1478,29 @@ function createLiveApi(baseUrl: string): AlboApi {
     listAssignedCitizens: () => request("/provider/assigned-citizens"),
     getCitizenOverview: (id) => request(`/provider/citizens/${id}/overview`),
     createFollowUp: (id, i) => request(`/provider/citizens/${id}/follow-ups`, { method: "POST", body: JSON.stringify(i) }),
+    createProviderObservation: (id, i) =>
+      request(`/provider/patients/${id}/observations`, { method: "POST", body: JSON.stringify(i) }),
+    listFacilityAreaObservations: notYet("Facility area observations"),
+    submitFacilityAreaObservation: (i) =>
+      request("/facility/area-observations", { method: "POST", body: JSON.stringify(i) }),
+    uploadFacilityAreaCsvBatch: (i) =>
+      request("/facility/area-observations/batch", { method: "POST", body: JSON.stringify(i) }),
+    listOrganizationProviders: () => request("/facility/providers"),
+    registerOrganizationProvider: (i) =>
+      request("/facility/providers", { method: "POST", body: JSON.stringify(i) }),
+    toggleOrganizationProviderStatus: (id) =>
+      request(`/facility/providers/${id}`, { method: "PATCH" }),
+    listFacilityStaffActivity: () => request("/facility/activity"),
+    listCitizenProviderConfirmations: () => request("/me/provider-confirmations"),
+    respondCitizenProviderConfirmation: (id, decision) =>
+      request(`/me/provider-confirmations/${id}`, { method: "POST", body: JSON.stringify({ decision }) }),
+    getFacilityCheckInCode: () => request("/facility/checkin-code"),
+    lookupClinicByCode: (code) => request(`/clinics/by-code/${encodeURIComponent(code)}`),
+    connectCitizenToClinicProvider: (i) =>
+      request("/me/clinic-connect", { method: "POST", body: JSON.stringify(i) }),
+    listAreaAdvisories: () => request("/regional/advisories"),
+    checkAreaEntryAdvisory: (areaCode) =>
+      request("/me/area-check", { method: "POST", body: JSON.stringify({ area_code: areaCode }) }),
     listDeviceSources: notYet("Device connections"),
     listRegionalIndicators: notYet("Regional health map"),
     listDataExports: () => request("/me/data-exports"),
@@ -894,12 +1521,16 @@ function createLiveApi(baseUrl: string): AlboApi {
     adminListOrganizations: () => request("/admin/organizations"),
     adminCreateOrganization: (i) =>
       request("/admin/organizations", { method: "POST", body: JSON.stringify(i) }),
+    adminToggleOrganizationStatus: (id) =>
+      request(`/admin/organizations/${id}/status`, { method: "PATCH" }),
     adminListAssignments: notYet("Admin assignments listing"),
     adminCreateAssignment: (i) =>
       request("/admin/provider-assignments", { method: "POST", body: JSON.stringify(i) }),
     adminEndAssignment: (id) =>
       request(`/admin/provider-assignments/${id}`, { method: "PATCH", body: JSON.stringify({ status: "ended" }) }),
     adminListRuleVersions: () => request("/admin/rule-versions"),
+    adminUpdateRuleVersionStatus: (id, status) =>
+      request(`/admin/rule-versions/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
     adminListAuditEvents: () => request("/admin/audit-events"),
     adminTriggerEnvironmentIngest: () =>
       request("/admin/environment/ingest", { method: "POST" }),

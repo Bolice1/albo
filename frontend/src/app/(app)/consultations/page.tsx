@@ -4,6 +4,7 @@ import { PageHeader, Skeleton, StateBlock } from "@/components/domain";
 import { FeatureGate, PreviewBanner } from "@/components/domain/gated";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, Card, Field, inputClass, Segmented } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/select";
 import { useCancelConsultation, useConsultations, useRequestConsultation } from "@/lib/api/hooks";
 import type { Consultation, ConsultationStatus } from "@/lib/api/types";
 import { cn, formatDate, formatDateTime } from "@/lib/format";
@@ -126,9 +127,12 @@ function RequestDialog({ open, onClose }: { open: boolean; onClose: () => void }
     <Dialog open={open} onClose={onClose} title="Request a consultation" description="A provider will confirm a time with you.">
       <form onSubmit={submit} className="space-y-4">
         <Field id="purpose" label="Reason">
-          <select id="purpose" className={inputClass} value={purpose} onChange={(e) => setPurpose(e.target.value)}>
-            {PURPOSES.map((p) => <option key={p}>{p}</option>)}
-          </select>
+          <Select
+            id="purpose"
+            value={purpose}
+            onChange={setPurpose}
+            options={PURPOSES.map((p) => ({ value: p, label: p }))}
+          />
         </Field>
         <Field id="preferred" label="Preferred date" optional>
           <input id="preferred" type="date" className={inputClass} value={date} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setDate(e.target.value)} />

@@ -8,6 +8,8 @@ import {
   SourceLine,
   StateBlock,
 } from "@/components/domain";
+import { ClinicCheckInDialog } from "@/components/domain/clinic-checkin-dialog";
+import { Albo3DCube } from "@/components/ui/albo-3d-cube";
 import { InlineAlert } from "@/components/ui/alert";
 import { CountUp } from "@/components/ui/count-up";
 import { Button, ButtonLink } from "@/components/ui/primitives";
@@ -47,8 +49,9 @@ import {
   HeartPulse,
   MapPin,
   Plus,
+  QrCode,
   RefreshCw,
-  Sparkles,
+  SmilePlus,
   Thermometer,
   Wind,
 } from "lucide-react";
@@ -61,6 +64,7 @@ export default function DashboardPage() {
   const recalc = useRequestRiskAssessment();
   const { notify } = useToast();
   const [dismissedNoticeId, setDismissedNoticeId] = useState<string | null>(null);
+  const [checkInOpen, setCheckInOpen] = useState(false);
 
   const actionNotice = notifications?.find(
     (n) => !n.read_at && (n.category === "safety" || n.category === "reminder") && n.id !== dismissedNoticeId,
@@ -86,35 +90,59 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-8 overflow-x-clip">
-      {/* Open Editorial Header */}
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium text-muted">
-            Preventive hub · {todayLabel}
-          </p>
-          <h1 className="mt-1.5 text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
-            {greeting()}, {me?.display_name.split(" ")[0] ?? "there"}
-          </h1>
-        </div>
+      {/* Edgeless Atmospheric Sky-Blue Welcome Hero + 3D Albo Crystal Prism */}
+      <section className="relative -mx-4 -mt-4 px-5 pb-4 pt-6 sm:-mx-6 sm:px-8 lg:-mx-8 lg:px-10">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(ellipse 68% 85% at 78% 35%, rgba(56, 189, 248, 0.22) 0%, rgba(186, 230, 253, 0.14) 45%, rgba(255, 255, 255, 0) 78%), radial-gradient(ellipse 55% 75% at 18% 20%, rgba(14, 165, 233, 0.11) 0%, rgba(255, 255, 255, 0) 72%)",
+          }}
+        />
+        <div className="relative z-10 mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 md:flex-row md:items-center">
+          <div className="max-w-xl">
+            <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-sky-700">
+              <span className="size-1.5 rounded-full bg-low" aria-hidden />
+              Preventive hub · {todayLabel}
+            </p>
+            <h1 className="mt-2 font-[var(--font-display)] text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+              {greeting()}, {me?.display_name.split(" ")[0] ?? "there"}!
+            </h1>
+            <p className="mt-1.5 text-sm text-ink-soft">
+              Track your daily preventive habits, monitor local health advisories, and connect to a verified clinic anytime you visit.
+            </p>
+            <div className="mt-5 flex flex-wrap items-center gap-2.5">
+              <Link
+                href="/health-inputs?add=1"
+                className="inline-flex h-10 items-center gap-2 rounded-full bg-sky-500 px-5 text-sm font-semibold text-white transition-all duration-200 ease-[var(--ease-snappy)] hover:-translate-y-0.5 hover:bg-sky-600 active:scale-[0.97]"
+              >
+                <Plus className="size-4" aria-hidden /> Add health input
+              </Link>
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => setCheckInOpen(true)}
+              >
+                <QrCode className="size-4" aria-hidden /> Scan clinic QR
+              </Button>
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={onRecalculate}
+                disabled={recalc.isPending}
+              >
+                <RefreshCw className={recalc.isPending ? "animate-spin" : undefined} />
+                {recalc.isPending ? "Updating…" : "Recalculate"}
+              </Button>
+            </div>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button
-            variant="secondary"
-            size="md"
-            onClick={onRecalculate}
-            disabled={recalc.isPending}
-          >
-            <RefreshCw className={recalc.isPending ? "animate-spin" : undefined} />
-            {recalc.isPending ? "Updating…" : "Recalculate"}
-          </Button>
-          <Link
-            href="/health-inputs?add=1"
-            className="inline-flex h-10 items-center gap-2 rounded-full bg-sky-500 px-5 text-sm font-semibold text-white transition-all duration-200 ease-[var(--ease-snappy)] hover:-translate-y-0.5 hover:bg-sky-600 active:scale-[0.97]"
-          >
-            <Plus className="size-4" aria-hidden /> Add health input
-          </Link>
+          <Albo3DCube variant="clinic" className="hidden shrink-0 md:grid" />
         </div>
-      </header>
+      </section>
+
+      <ClinicCheckInDialog open={checkInOpen} onClose={() => setCheckInOpen(false)} />
 
       {actionNotice && (
         <InlineAlert
@@ -961,7 +989,7 @@ const KIND_META: Record<
 > = {
   health_input: { icon: HeartPulse, href: "/health-inputs", badge: "bg-sky-50 text-sky-600" },
   risk_assessment: { icon: Activity, href: "/risk", badge: "bg-sky-50 text-sky-600" },
-  check_in: { icon: Sparkles, href: "/check-ins", badge: "bg-sky-50 text-sky-600" },
+  check_in: { icon: SmilePlus, href: "/check-ins", badge: "bg-sky-50 text-sky-600" },
   notification: { icon: BellRing, href: "/notifications", badge: "bg-surface-muted text-ink-soft" },
   referral: { icon: MapPin, href: "/referrals", badge: "bg-sky-50 text-sky-600" },
 };

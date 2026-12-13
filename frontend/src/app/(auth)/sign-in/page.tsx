@@ -7,7 +7,7 @@ import { qk } from "@/lib/api/hooks";
 import { auth, AuthError, validateEmail } from "@/lib/auth/auth";
 import { cn } from "@/lib/format";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CheckCircle2, Eye, EyeOff, Lock, Mail, Shield, Sparkles } from "lucide-react";
+import { ArrowRight, Building2, CheckCircle2, Eye, EyeOff, Lock, Mail, Shield, Stethoscope, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -41,24 +41,42 @@ export default function SignInPage() {
       const me = await api.getMe();
       qc.setQueryData(qk.me, me);
       const isAdmin = me.roles.includes("platform_admin");
+      const isFacility = me.roles.includes("facility_user") && !me.roles.includes("citizen");
+      const isProvider = me.roles.includes("provider") && !me.roles.includes("citizen");
       notify({
         tone: "success",
-        title: isAdmin ? "Signed in to Admin Portal" : "Welcome back",
+        title: isAdmin
+          ? "Signed in to Admin Portal"
+          : isFacility
+            ? "Signed in to Health Center Portal"
+            : isProvider
+              ? "Signed in to Provider Workspace"
+              : "Welcome back",
         description: isAdmin
           ? "Platform configuration and governance workspace."
-          : "Signed in to your Albo workspace.",
+          : isFacility
+            ? "Manage organization staff and anonymized area uploads."
+            : isProvider
+              ? "Viewing assigned citizens within consented scopes."
+              : "Signed in to your Albo workspace.",
       });
-      router.push(isAdmin ? "/admin" : "/dashboard");
+      router.push(isAdmin ? "/admin" : isFacility ? "/facility" : isProvider ? "/provider" : "/dashboard");
     } catch (err) {
       setFormError(err instanceof AuthError ? err.message : "We couldn't sign you in right now. Please try again shortly.");
       setPending(false);
     }
   }
 
-  function fillDemo(role: "citizen" | "admin") {
+  function fillDemo(role: "citizen" | "provider" | "facility" | "admin") {
     if (role === "admin") {
       setEmail("admin@albo.example");
       setPassword("admin-pass-123");
+    } else if (role === "facility") {
+      setEmail("clinic@albo.example");
+      setPassword("clinic-pass-123");
+    } else if (role === "provider") {
+      setEmail("provider@albo.example");
+      setPassword("provider-pass-123");
     } else {
       setEmail("demo@albo.example");
       setPassword("demo-pass-123");
@@ -156,14 +174,28 @@ export default function SignInPage() {
           </button>
 
           {/* Compact synthetic demo autofill */}
-          <div className="flex items-center gap-1.5 text-xs text-muted">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
             <span>Demo:</span>
             <button
               type="button"
               onClick={() => fillDemo("citizen")}
               className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-3 py-1.5 font-medium text-sky-600 transition-colors hover:bg-sky-100"
             >
-              <Sparkles className="size-3" aria-hidden /> Citizen
+              <UserRound className="size-3" aria-hidden /> Citizen
+            </button>
+            <button
+              type="button"
+              onClick={() => fillDemo("provider")}
+              className="inline-flex items-center gap-1 rounded-full bg-sky-50/70 px-3 py-1.5 font-medium text-sky-700 transition-colors hover:bg-sky-100"
+            >
+              <Stethoscope className="size-3" aria-hidden /> Provider
+            </button>
+            <button
+              type="button"
+              onClick={() => fillDemo("facility")}
+              className="inline-flex items-center gap-1 rounded-full bg-sky-50/70 px-3 py-1.5 font-medium text-sky-800 transition-colors hover:bg-sky-100"
+            >
+              <Building2 className="size-3" aria-hidden /> Clinic
             </button>
             <button
               type="button"

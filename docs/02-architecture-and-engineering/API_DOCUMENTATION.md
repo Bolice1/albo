@@ -300,6 +300,17 @@ The API must not return hidden model reasoning, raw numerical score totals, unre
 | `GET` | `/api/v1/provider/patients/{citizenId}/health-inputs` | View scoped health inputs with provenance and age (`FEATURE_PROVIDER_PORTAL_ENABLED`) | FR-031, FR-032 |
 | `GET` | `/api/v1/provider/patients/{citizenId}/risk-assessments` | View scoped risk assessments, `rule_model_version`, and limitations (`FEATURE_PROVIDER_PORTAL_ENABLED`) | FR-031, FR-032 |
 | `POST` | `/api/v1/provider/patients/{citizenId}/follow-ups` | Record a permitted follow-up action without altering citizen inputs or AI outputs (`FEATURE_PROVIDER_PORTAL_ENABLED`) | FR-033 |
+| `POST` | `/api/v1/provider/patients/{citizenId}/observations` | *(Proposed, `ADR-021`)* Record provenance-tagged (`provider_recorded`) clinical/preventive observation for an assigned citizen without altering citizen self-reported inputs (`FEATURE_REGIONAL_ADVISORIES_ENABLED`) | FR-040 |
+| `POST` | `/api/v1/facility/area-observations` | *(Proposed, `ADR-021`)* Submit anonymized area-level syndromic/preventive signal from an authorized provider, clinic, hospital, or pharmacy (`FEATURE_REGIONAL_ADVISORIES_ENABLED`) | FR-040, FR-041 |
+| `GET` | `/api/v1/regional/advisories` | *(Proposed, `ADR-021`)* Retrieve `k`-anonymity-enforced area preventive advisories combining de-identified area signals and environmental conditions (`FEATURE_REGIONAL_ADVISORIES_ENABLED`) | FR-041 |
+| `POST` | `/api/v1/me/area-check` | *(Proposed, `ADR-021`)* Check a citizen's coarse administrative area against active preventive advisories and emit an in-app preventive notification when `environmental_context` consent is active (`FEATURE_REGIONAL_ADVISORIES_ENABLED`) | FR-042 |
+| `GET` / `POST` | `/api/v1/facility/providers` | *(Proposed, `ADR-022`)* List or register doctors, nurses, and CHWs belonging strictly to the authenticated `facility_user`'s admin-approved organization (issues single-use onboarding credential) | FR-043 |
+| `GET` | `/api/v1/facility/activity` | *(Proposed, `ADR-022`)* View redacted, metadata-only activity monitor for staff within the authenticated `facility_user`'s organization (zero patient PHI) | FR-038, FR-039, FR-043 |
+| `POST` | `/api/v1/facility/area-observations/batch` | *(Proposed, `ADR-022`)* Upload anonymized CSV/spreadsheet batch of area-level syndromic/preventive counts (rejects PII columns) | FR-044 |
+| `GET` / `POST` | `/api/v1/me/provider-confirmations` | *(Proposed, `ADR-022`)* List pending/confirmed provider assignments and allow the citizen to explicitly confirm, decline, or revoke provider data sharing | FR-045, FR-031 |
+| `GET` | `/api/v1/facility/checkin-code` | *(Proposed, `ADR-024`)* Retrieve the authenticated `facility_user`'s active clinic check-in QR payload and short join code for reception display | FR-046 |
+| `GET` | `/api/v1/clinics/by-code/{code}` | *(Proposed, `ADR-024`)* Resolve a scanned clinic QR / short code to the verified health center summary and its active doctors, nurses, and CHWs | FR-046 |
+| `POST` | `/api/v1/me/clinic-connect` | *(Proposed, `ADR-024`)* Citizen-initiated connection to a selected healthcare provider at a verified clinic with explicit sharing scopes (`health_inputs`, `risk_assessments`, `follow_ups`) | FR-045, FR-046, FR-031 |
 
 Location filters must be explicit and bounded. Unassigned or unconsented `/api/v1/provider/patients/{citizenId}/*` requests always return `404 NOT_FOUND` (`ADR-004`).
 

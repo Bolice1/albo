@@ -340,12 +340,145 @@ export interface ProviderFollowUp {
   provider_name: string;
 }
 
+export type PreventiveConditionDomain =
+  | "respiratory_air_quality"
+  | "malaria_vector_borne"
+  | "water_hygiene"
+  | "lifestyle_ncd";
+
+export interface ProviderPatientObservation {
+  id: string;
+  citizen_user_id: string;
+  area_code: string;
+  condition_domain: PreventiveConditionDomain;
+  observation_summary: string;
+  source: "provider_recorded" | "facility_reported";
+  organization_name: string;
+  recorded_by: string;
+  recorded_at: string;
+}
+
+export interface NewProviderObservation {
+  condition_domain: PreventiveConditionDomain;
+  observation_summary: string;
+  source?: "provider_recorded" | "facility_reported";
+}
+
+export interface FacilityAreaObservation {
+  id: string;
+  area_code: string;
+  area_name: string;
+  condition_domain: PreventiveConditionDomain;
+  case_count: number;
+  facility_name: string;
+  facility_type: "clinic" | "hospital" | "pharmacy" | "health_center";
+  submitted_at: string;
+}
+
+export interface NewFacilityAreaObservation {
+  area_code: string;
+  condition_domain: PreventiveConditionDomain;
+  case_count: number;
+  facility_name: string;
+  facility_type: "clinic" | "hospital" | "pharmacy" | "health_center";
+}
+
+export interface AreaPreventiveAdvisory {
+  area_code: string;
+  area_name: string;
+  suppressed: boolean;
+  advisory_level: "routine" | "watch" | "elevated" | null;
+  condition_domain: PreventiveConditionDomain | null;
+  headline: string;
+  citizen_signal_summary: string | null;
+  provider_institution_count: number | null;
+  environmental_driver: string | null;
+  precautions: string[];
+  rule_model_version: string;
+  disclaimer: string;
+  updated_at: string;
+}
+
+export interface AreaEntryCheckResult {
+  notified: boolean;
+  consent_required: boolean;
+  advisory: AreaPreventiveAdvisory | null;
+}
+
+export interface OrganizationProvider {
+  id: string;
+  organization_id: string;
+  organization_name: string;
+  display_name: string;
+  handle: string;
+  email: string;
+  role: "provider" | "community_health_worker";
+  specialty: string;
+  status: "active" | "inactive";
+  invite_status: "pending_activation" | "active";
+  last_active_at: string | null;
+  registered_at: string;
+}
+
+export interface NewOrganizationProvider {
+  display_name: string;
+  handle: string;
+  email?: string;
+  role: "provider" | "community_health_worker";
+  specialty: string;
+}
+
+export interface RegisteredProviderResult {
+  provider: OrganizationProvider;
+  onboarding_email: string;
+  temporary_password: string;
+  invite_code: string;
+  expires_at: string;
+}
+
+export interface FacilityStaffActivityEvent {
+  id: string;
+  provider_name: string;
+  provider_handle: string;
+  action_type:
+    | "provider.signed_in"
+    | "provider.follow_up_recorded"
+    | "provider.observation_recorded"
+    | "facility.area_signal_submitted"
+    | "facility.csv_batch_uploaded"
+    | "facility.provider_invited"
+    | "facility.provider_status_changed"
+    | "provider.unassigned_access_denied"
+    | "citizen.clinic_checkin";
+  summary: string;
+  outcome: "allowed" | "denied";
+  occurred_at: string;
+}
+
+export interface CitizenProviderConfirmation {
+  assignment_id: string;
+  provider_name: string;
+  provider_role: "provider" | "community_health_worker";
+  organization_name: string;
+  allowed_scopes: ("health_inputs" | "risk_assessments" | "follow_ups")[];
+  confirmation_status: "pending" | "confirmed" | "declined" | "revoked";
+  requested_at: string;
+  responded_at: string | null;
+}
+
+export interface BatchAreaUploadResult {
+  accepted_rows: number;
+  updated_areas: string[];
+  observations: FacilityAreaObservation[];
+}
+
 export interface ProviderCitizenOverview {
   citizen: AssignedCitizen;
   birth_year: number | null;
   health_inputs: (HealthInput & { provenance_note: string })[];
   risk_assessments: RiskAssessment[];
   follow_ups: ProviderFollowUp[];
+  provider_observations?: ProviderPatientObservation[];
 }
 
 export interface NewFollowUp {
@@ -411,6 +544,14 @@ export interface AdminOrganization {
   status: "active" | "inactive";
 }
 
+export interface CreatedOrganizationResult {
+  organization: AdminOrganization;
+  official_email: string;
+  temporary_password: string;
+  invite_code: string;
+  expires_at: string;
+}
+
 export interface AdminProviderAssignment {
   id: string;
   provider_name: string;
@@ -438,4 +579,22 @@ export interface AdminAuditEvent {
   outcome: "allowed" | "denied";
   request_id: string;
   occurred_at: string;
+}
+
+/* --------------- Clinic QR check-in & citizen connect (ADR-024) ----------- */
+
+export interface ClinicCheckInProfile {
+  clinic_code: string;
+  organization_id: string;
+  organization_name: string;
+  organization_type: AdminOrganization["type"];
+  administrative_area: string;
+  qr_payload: string;
+  providers: OrganizationProvider[];
+}
+
+export interface CitizenClinicConnectInput {
+  clinic_code: string;
+  provider_id: string;
+  allowed_scopes: ("health_inputs" | "risk_assessments" | "follow_ups")[];
 }

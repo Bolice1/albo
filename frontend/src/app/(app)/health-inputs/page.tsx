@@ -5,6 +5,7 @@ import { CountUp } from "@/components/ui/count-up";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, Field, Progress, Segmented, inputClass } from "@/components/ui/primitives";
 import { Reveal, ScrollLine } from "@/components/ui/reveal";
+import { Select } from "@/components/ui/select";
 import { CadenceIcon, IndicatorIcon, ReadinessIcon } from "@/components/ui/section-icons";
 import { useToast } from "@/components/ui/toast";
 import { useHealthInputs, useRiskAssessments, useSaveHealthInput } from "@/lib/api/hooks";
@@ -268,23 +269,20 @@ function InputForm({ state, onDone }: { state: { fieldCode?: string; correct?: H
   return (
     <form onSubmit={submit} className="space-y-5" noValidate>
       <Field id="field" label="What are you updating?">
-        <select
+        <Select
           id="field"
-          className={inputClass}
           value={code}
           disabled={!!state.correct}
-          onChange={(e) => {
-            setCode(e.target.value);
+          onChange={(next) => {
+            setCode(next);
             setValue("");
             setError(null);
           }}
-        >
-          {PRIMARY_FIELD_CODES.map((c) => (
-            <option key={c} value={c}>
-              {fieldLabel(c)}
-            </option>
-          ))}
-        </select>
+          options={PRIMARY_FIELD_CODES.map((c) => ({
+            value: c,
+            label: fieldLabel(c),
+          }))}
+        />
       </Field>
 
       <Field id="value" label={meta.label} hint={meta.helper} error={error}>

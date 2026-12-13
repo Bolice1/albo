@@ -1,20 +1,22 @@
 "use client";
 
+import { QuickJumpSearch } from "@/components/shell/quick-jump";
 import { IconButton } from "@/components/ui/primitives";
 import { useMarkAllNotificationsRead, useMarkNotificationRead, useMe, useNotifications } from "@/lib/api/hooks";
 import { relativeTime } from "@/lib/format";
-import { ArrowUpRight, Bell, ChevronDown, LogOut, Menu, Search, Settings, ShieldCheck, UserRound } from "lucide-react";
+import { Bell, ChevronDown, LogOut, Menu, Settings, ShieldCheck, UserRound } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-const QUICK_LINKS = [
-  { href: "/dashboard", label: "Dashboard", keywords: "home overview hub" },
+const CITIZEN_QUICK_LINKS = [
+  { href: "/dashboard", label: "Wellbeing", keywords: "home overview dashboard hub" },
   { href: "/health-inputs?add=1", label: "Add health input", keywords: "log activity sleep tobacco diet" },
   { href: "/health-inputs", label: "My health inputs", keywords: "history lifestyle inputs" },
   { href: "/risk", label: "Risk indicators", keywords: "preventive score assessment" },
   { href: "/care", label: "Find care & providers", keywords: "facilities clinics hospitals doctors" },
+  { href: "/regional-health", label: "Regional health & advisories", keywords: "area map advisories environment disease alerts" },
   { href: "/referrals", label: "Referrals & visits", keywords: "appointments visits" },
+  { href: "/assistant", label: "Albo assistant", keywords: "ai chat health guidance" },
   { href: "/reports", label: "Reports (PDF / HTML / JSON)", keywords: "export download share summary" },
   { href: "/notifications", label: "Notification inbox", keywords: "alerts reminders" },
   { href: "/settings/consent", label: "Consent & privacy", keywords: "permissions data control" },
@@ -22,48 +24,57 @@ const QUICK_LINKS = [
   { href: "/settings", label: "Profile & account", keywords: "export delete account" },
 ];
 
+const PROVIDER_QUICK_LINKS = [
+  { href: "/provider", label: "Care Desk", keywords: "dashboard citizens patients panel assigned" },
+  { href: "/regional-health", label: "Regional health & advisories", keywords: "area map advisories environment clinic intake" },
+  { href: "/consultations", label: "Consultations", keywords: "visits appointments schedule" },
+  { href: "/assistant", label: "Albo clinical assistant", keywords: "ai chat guidance checklist" },
+  { href: "/notifications", label: "Notification inbox", keywords: "alerts updates" },
+  { href: "/settings", label: "Profile & account", keywords: "settings account" },
+  { href: "/support", label: "Support", keywords: "help urgent" },
+];
+
+const FACILITY_QUICK_LINKS = [
+  { href: "/facility", label: "Clinic Hub", keywords: "clinic hospital dashboard staff doctors nurses csv upload" },
+  { href: "/regional-health", label: "Regional health & advisories", keywords: "area map advisories environment disease alerts" },
+  { href: "/notifications", label: "Notification inbox", keywords: "alerts updates" },
+  { href: "/settings", label: "Profile & account", keywords: "settings account" },
+];
+
 export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
-  const router = useRouter();
   const { data: me } = useMe();
   const { data: notifications } = useNotifications();
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllNotificationsRead();
   const [open, setOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
-  const searchWrapRef = useRef<HTMLFormElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const unread = notifications?.filter((n) => !n.read_at).length ?? 0;
 
-  const trimmed = query.trim().toLowerCase();
-  const matches = QUICK_LINKS.filter(
-    (item) =>
-      !trimmed ||
-      item.label.toLowerCase().includes(trimmed) ||
-      item.keywords.toLowerCase().includes(trimmed),
-  ).slice(0, 6);
+  const isFacilityWorkspace = Boolean(me?.roles.includes("facility_user") && !me?.roles.includes("citizen"));
+  const isProviderWorkspace = Boolean(me?.roles.includes("provider") && !me?.roles.includes("citizen"));
+  const quickLinks = isFacilityWorkspace
+    ? FACILITY_QUICK_LINKS
+    : isProviderWorkspace
+      ? PROVIDER_QUICK_LINKS
+      : CITIZEN_QUICK_LINKS;
+  const searchPlaceholder = isFacilityWorkspace
+    ? "Jump to staff, activity, CSV upload, advisories…"
+    : isProviderWorkspace
+      ? "Jump to patients, regional health, consultations…"
+      : "Jump to inputs, indicators, care, reports…";
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        searchRef.current?.focus();
-        setSearchOpen(true);
-      }
       if (e.key === "Escape") {
         setOpen(false);
         setMenuOpen(false);
-        setSearchOpen(false);
-        searchRef.current?.blur();
       }
     };
     const onClick = (e: MouseEvent) => {
       if (panelRef.current && !panelRef.current.contains(e.target as Node)) setOpen(false);
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-      if (searchWrapRef.current && !searchWrapRef.current.contains(e.target as Node)) setSearchOpen(false);
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("mousedown", onClick);
@@ -79,70 +90,13 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
     .join("")
     .slice(0, 2);
 
-  function onSearchSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (matches[0]) {
-      router.push(matches[0].href);
-      setQuery("");
-      setSearchOpen(false);
-      searchRef.current?.blur();
-    }
-  }
-
   return (
     <header className="flex items-center gap-3 py-3">
       <IconButton label="Open menu" className="lg:hidden" onClick={onOpenMenu}>
         <Menu />
       </IconButton>
 
-      {/* Flat, working quick-jump search */}
-      <form ref={searchWrapRef} role="search" className="relative w-full max-w-md" onSubmit={onSearchSubmit}>
-        <label htmlFor="global-search" className="sr-only">
-          Search Albo
-        </label>
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
-        <input
-          id="global-search"
-          ref={searchRef}
-          value={query}
-          onFocus={() => setSearchOpen(true)}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setSearchOpen(true);
-          }}
-          placeholder="Jump to inputs, indicators, care, reports…"
-          className="h-10 w-full rounded-full border border-line bg-[#f4f8ff] pl-10 pr-14 text-sm text-ink transition-colors placeholder:text-muted focus:border-sky-400 focus:bg-white focus:outline-none"
-        />
-        <kbd className="pointer-events-none absolute right-3.5 top-1/2 hidden -translate-y-1/2 rounded-md border border-line bg-white px-1.5 py-0.5 font-mono text-[10px] text-muted sm:block">
-          ⌘K
-        </kbd>
-
-        {searchOpen && (
-          <div className="animate-menu-pop absolute left-0 z-30 mt-2 w-full rounded-2xl border border-line bg-white p-1.5 shadow-[var(--shadow-pop)]">
-            {matches.length === 0 ? (
-              <p className="px-3 py-3 text-xs text-muted">No matching pages.</p>
-            ) : (
-              <ul>
-                {matches.map((item) => (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      onClick={() => {
-                        setQuery("");
-                        setSearchOpen(false);
-                      }}
-                      className="flex items-center justify-between rounded-xl px-3 py-2 text-sm text-ink-soft transition-colors hover:bg-sky-50 hover:text-ink"
-                    >
-                      <span>{item.label}</span>
-                      <ArrowUpRight className="size-3.5 text-muted" aria-hidden />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </form>
+      <QuickJumpSearch items={quickLinks} placeholder={searchPlaceholder} />
 
       <div className="ml-auto flex items-center gap-2.5">
         <div className="relative" ref={panelRef}>

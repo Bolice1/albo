@@ -11,7 +11,8 @@
  *  - Credentials are never logged, persisted, or sent anywhere by the mock.
  */
 
-import { setMockPersona } from "@/lib/api/client";
+import { setMockFacilityProfile, setMockPersona, setMockProviderProfile } from "@/lib/api/client";
+import type { Me } from "@/lib/api/types";
 
 export type AuthErrorCode = "INVALID_CREDENTIALS" | "VALIDATION_ERROR" | "UNAVAILABLE";
 
@@ -59,13 +60,35 @@ export function validateNewPassword(password: string): string | null {
 
 /**
  * Mock adapter for UI development. Accepts the synthetic citizen account
- * (`demo@albo.example` / `demo-pass-123`), the synthetic platform admin account
+ * (`demo@albo.example` / `demo-pass-123`), the synthetic healthcare provider account
+ * (`provider@albo.example` / `provider-pass-123`), the synthetic platform admin account
  * (`admin@albo.example` / `admin-pass-123`), and any citizen account created this session.
  */
+const DYNAMIC_PROVIDERS = new Map<string, { password: string; profile: Me }>();
+const DYNAMIC_FACILITIES = new Map<string, { password: string; profile: Me }>();
+
+/**
+ * Registers a clinic-issued provider account in the mock auth store so a newly
+ * registered doctor/nurse can immediately test signing in on `/sign-in`.
+ */
+export function registerDynamicMockProvider(email: string, password: string, profile: Me) {
+  DYNAMIC_PROVIDERS.set(email.trim().toLowerCase(), { password, profile });
+}
+
+/**
+ * Registers an admin-issued clinic official account in the mock auth store so a
+ * newly registered health center/clinic official can sign in immediately on `/sign-in`.
+ */
+export function registerDynamicMockFacility(email: string, password: string, profile: Me) {
+  DYNAMIC_FACILITIES.set(email.trim().toLowerCase(), { password, profile });
+}
+
 export function createMockAuth(delayMs = 300): AuthAdapter {
   const wait = () => new Promise((r) => setTimeout(r, delayMs));
   const accounts = new Map<string, string>([
     ["demo@albo.example", "demo-pass-123"],
+    ["provider@albo.example", "provider-pass-123"],
+    ["clinic@albo.example", "clinic-pass-123"],
     ["admin@albo.example", "admin-pass-123"],
   ]);
 
@@ -73,10 +96,42 @@ export function createMockAuth(delayMs = 300): AuthAdapter {
     async signIn(email, password) {
       await wait();
       const key = email.trim().toLowerCase();
+      const dynamicProv = DYNAMIC_PROVIDERS.get(key);
+      if (dynamicProv) {
+        if (dynamicProv.password !== password) {
+          throw new AuthError("INVALID_CREDENTIALS", GENERIC_SIGN_IN_ERROR);
+        }
+        setMockProviderProfile(dynamicProv.profile);
+        setMockPersona("provider");
+        return;
+      }
+      const dynamicFac = DYNAMIC_FACILITIES.get(key);
+      if (dynamicFac) {
+        if (dynamicFac.password !== password) {
+          throw new AuthError("INVALID_CREDENTIALS", GENERIC_SIGN_IN_ERROR);
+        }
+        setMockFacilityProfile(dynamicFac.profile);
+        setMockPersona("facility_user");
+        return;
+      }
       if (accounts.get(key) !== password) {
         throw new AuthError("INVALID_CREDENTIALS", GENERIC_SIGN_IN_ERROR);
       }
-      setMockPersona(key === "admin@albo.example" ? "platform_admin" : "citizen");
+      if (key === "provider@albo.example") {
+        setMockProviderProfile(null);
+      }
+      if (key === "clinic@albo.example") {
+        setMockFacilityProfile(null);
+      }
+      setMockPersona(
+        key === "admin@albo.example"
+          ? "platform_admin"
+          : key === "clinic@albo.example"
+            ? "facility_user"
+            : key === "provider@albo.example"
+              ? "provider"
+              : "citizen",
+      );
     },
     async signUp({ email, password }) {
       await wait();

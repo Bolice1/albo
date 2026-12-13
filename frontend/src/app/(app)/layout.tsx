@@ -1,5 +1,6 @@
 "use client";
 
+import { AiCopilot } from "@/components/shell/ai-copilot";
 import { Sidebar } from "@/components/shell/sidebar";
 import { Topbar } from "@/components/shell/topbar";
 import { ScrollProgressBar } from "@/components/ui/reveal";
@@ -22,7 +23,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         Skip to content
       </a>
 
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 border-r border-line bg-[#f8fbff] lg:block">
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 border-r border-line bg-[#eef6ff] lg:block">
         <Sidebar />
       </aside>
 
@@ -34,7 +35,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       />
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 w-64 border-r border-line bg-[#f8fbff] transition-transform lg:hidden",
+          "fixed inset-y-0 left-0 z-50 w-64 border-r border-line bg-[#eef6ff] transition-transform lg:hidden",
           menuOpen ? "translate-x-0" : "-translate-x-full",
         )}
         aria-hidden={!menuOpen}
@@ -50,6 +51,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       </div>
+      <AiCopilot />
     </div>
   );
 }

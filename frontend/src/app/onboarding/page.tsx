@@ -4,6 +4,7 @@ import { FormAlert } from "@/components/auth/password-input";
 import { Logo } from "@/components/shell/sidebar";
 import { Button, ButtonLink, Field, inputClass } from "@/components/ui/primitives";
 import { ScrollLine } from "@/components/ui/reveal";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/domain";
 import { api } from "@/lib/api/client";
 import { useConsentPurposes, useFeatures, useUpdateProfile } from "@/lib/api/hooks";
@@ -137,9 +138,13 @@ export default function OnboardingPage() {
                 />
               </Field>
               <Field id="language" label="Language" hint="More languages will be added once approved.">
-                <select id="language" className={inputClass} defaultValue="en" disabled>
-                  <option value="en">English</option>
-                </select>
+                <Select
+                  id="language"
+                  value="en"
+                  onChange={() => {}}
+                  disabled
+                  options={[{ value: "en", label: "English" }]}
+                />
               </Field>
             </div>
             <p className="mt-6 text-sm text-ink-soft">

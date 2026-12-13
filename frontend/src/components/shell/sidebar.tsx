@@ -1,11 +1,14 @@
 "use client";
 
-import { useFeatures } from "@/lib/api/hooks";
+import { qk, useFeatures, useMe } from "@/lib/api/hooks";
 import type { FeatureFlags } from "@/lib/api/types";
+import { auth } from "@/lib/auth/auth";
 import { cn } from "@/lib/format";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3,
   Bell,
+  Building2,
   ChevronDown,
   ClipboardList,
   FileText,
@@ -21,11 +24,10 @@ import {
   ShieldCheck,
   SmilePlus,
   Stethoscope,
-  Users,
   Watch,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 
 type Icon = React.ComponentType<{ className?: string }>;
@@ -47,9 +49,9 @@ interface NavGroup {
 type NavEntry = NavItem | NavGroup;
 const isGroup = (e: NavEntry): e is NavGroup => "items" in e;
 
-/** Grouped so the sidebar fits on screen without scrolling. One group opens at a time. */
-const MAIN_NAV: NavEntry[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutGrid },
+/** Citizen navigation — strictly citizen preventive-health workspace (no provider tools mixed in). */
+const CITIZEN_NAV: NavEntry[] = [
+  { href: "/dashboard", label: "Wellbeing", icon: LayoutGrid },
   {
     id: "health",
     label: "My health",
@@ -66,30 +68,40 @@ const MAIN_NAV: NavEntry[] = [
     icon: MapPin,
     items: [
       { href: "/care", label: "Find care", icon: MapPin },
+      { href: "/regional-health", label: "Regional health", icon: MapIcon, flag: "later_previews" },
       { href: "/referrals", label: "Referrals & visits", icon: ClipboardList },
       { href: "/consultations", label: "Consultations", icon: Stethoscope, flag: "consultations" },
     ],
   },
-  { href: "/assistant", label: "Assistant", icon: MessageCircle, flag: "assistant" },
+  { href: "/assistant", label: "Albo assistant", icon: MessageCircle, flag: "assistant" },
   { href: "/reports", label: "Reports", icon: FileText },
-  {
-    id: "provider",
-    label: "Provider",
-    icon: Users,
-    items: [{ href: "/provider", label: "Assigned people", icon: Users, flag: "provider_portal" }],
-  },
   {
     id: "later",
     label: "Coming later",
     icon: FlaskConical,
     items: [
       { href: "/devices", label: "Devices", icon: Watch, flag: "later_previews" },
-      { href: "/regional-health", label: "Regional health", icon: MapIcon, flag: "later_previews" },
     ],
   },
 ];
 
-const FOOT_NAV: NavEntry[] = [
+/** Healthcare provider navigation — focused clinical & assigned-people workspace. */
+const PROVIDER_NAV: NavEntry[] = [
+  { href: "/provider", label: "Care Desk", icon: LayoutGrid, flag: "provider_portal" },
+  { href: "/regional-health", label: "Regional health", icon: MapIcon, flag: "later_previews" },
+  { href: "/consultations", label: "Consultations", icon: Stethoscope, flag: "consultations" },
+  { href: "/assistant", label: "Albo assistant", icon: MessageCircle, flag: "assistant" },
+  { href: "/notifications", label: "Notifications", icon: Bell },
+];
+
+/** Health center / clinic official navigation — staff registration & anonymized batch intake (ADR-022). */
+const FACILITY_NAV: NavEntry[] = [
+  { href: "/facility", label: "Health center portal", icon: Building2 },
+  { href: "/regional-health", label: "Regional health", icon: MapIcon, flag: "later_previews" },
+  { href: "/notifications", label: "Notifications", icon: Bell },
+];
+
+const CITIZEN_FOOT_NAV: NavEntry[] = [
   {
     id: "settings",
     label: "Settings",
@@ -100,6 +112,11 @@ const FOOT_NAV: NavEntry[] = [
       { href: "/settings/notifications", label: "Notifications", icon: Bell },
     ],
   },
+  { href: "/support", label: "Support", icon: LifeBuoy },
+];
+
+const PROVIDER_FOOT_NAV: NavEntry[] = [
+  { href: "/settings", label: "Settings", icon: Settings },
   { href: "/support", label: "Support", icon: LifeBuoy },
 ];
 
@@ -145,11 +162,17 @@ export function Logo({ className, href = "/dashboard" }: { className?: string; h
   );
 }
 
-const itemClass = "flex items-center gap-3 rounded-full px-4 py-2 text-sm text-muted transition-colors hover:text-ink";
+const itemClass =
+  "relative flex items-center gap-3 px-4 py-2 text-sm text-muted transition-colors duration-200 hover:text-ink";
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const qc = useQueryClient();
   const { data: features } = useFeatures();
+  const { data: me } = useMe();
+  const isFacilityWorkspace = Boolean(me?.roles.includes("facility_user") && !me?.roles.includes("citizen"));
+  const isProviderWorkspace = Boolean(me?.roles.includes("provider") && !me?.roles.includes("citizen"));
 
   const isActive = (href: string) =>
     href === "/settings" ? pathname === "/settings" : pathname === href || pathname.startsWith(`${href}/`);
@@ -160,8 +183,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       .map((e) => (isGroup(e) ? { ...e, items: e.items.filter(allowed) } : e))
       .filter((e) => (isGroup(e) ? e.items.length > 0 : allowed(e)));
 
-  const main = filter(MAIN_NAV);
-  const foot = filter(FOOT_NAV);
+  const main = filter(isFacilityWorkspace ? FACILITY_NAV : isProviderWorkspace ? PROVIDER_NAV : CITIZEN_NAV);
+  const foot = filter(isFacilityWorkspace || isProviderWorkspace ? PROVIDER_FOOT_NAV : CITIZEN_FOOT_NAV);
   const activeGroup =
     [...main, ...foot].filter(isGroup).find((g) => g.items.some((i) => isActive(i.href)))?.id ?? null;
   const [open, setOpen] = useState<string | null>(activeGroup);
@@ -170,6 +193,13 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   useEffect(() => {
     if (activeGroup) setOpen(activeGroup);
   }, [activeGroup]);
+
+  async function onSignOut() {
+    onNavigate?.();
+    await auth.signOut();
+    qc.removeQueries({ queryKey: qk.me });
+    router.push("/sign-in");
+  }
 
   const renderLink = (item: NavItem, nested = false) => {
     const active = isActive(item.href);
@@ -180,10 +210,14 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           href={item.href}
           onClick={onNavigate}
           aria-current={active ? "page" : undefined}
-          className={cn(itemClass, nested && "py-1.5 pl-11", active && "bg-surface font-medium text-ink shadow-[var(--shadow-card)]")}
+          className={cn(
+            itemClass,
+            nested && "py-1.5 pl-11",
+            active && "nav-dock-active font-semibold text-sky-700",
+          )}
         >
-          {!nested && <Icon className={cn("size-[18px]", active ? "text-ink" : "text-muted")} />}
-          {item.label}
+          {!nested && <Icon className={cn("size-[18px]", active ? "text-sky-600" : "text-muted")} />}
+          <span className="flex-1 truncate">{item.label}</span>
         </Link>
       </li>
     );
@@ -212,7 +246,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           id={panelId}
           className={cn("grid transition-[grid-template-rows] duration-200", expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}
         >
-          <ul className="space-y-0.5 overflow-hidden pt-0.5" inert={!expanded}>
+          <ul className={cn("space-y-0.5 pt-0.5", expanded ? "overflow-visible" : "overflow-hidden")} inert={!expanded}>
             {entry.items.map((i) => renderLink(i, true))}
           </ul>
         </div>
@@ -222,15 +256,22 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <nav aria-label="Main" className="flex h-full flex-col px-4 py-6">
-      <Logo className="mb-6 px-3" />
+      <div className="mb-6 flex items-center justify-between px-3">
+        <Logo href={isFacilityWorkspace ? "/facility" : isProviderWorkspace ? "/provider" : "/dashboard"} />
+        {(isFacilityWorkspace || isProviderWorkspace) && (
+          <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-sky-700">
+            {isFacilityWorkspace ? "Clinic" : "Provider"}
+          </span>
+        )}
+      </div>
       <ul className="space-y-0.5">{main.map(renderEntry)}</ul>
       <ul className="mt-auto space-y-0.5 pt-4">
         {foot.map(renderEntry)}
         <li>
-          <Link href="/sign-in" onClick={onNavigate} className={itemClass}>
+          <button type="button" onClick={() => void onSignOut()} className={cn(itemClass, "w-full text-left")}>
             <LogOut className="size-[18px]" />
             Log out
-          </Link>
+          </button>
         </li>
       </ul>
     </nav>

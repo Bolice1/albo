@@ -1,9 +1,15 @@
 "use client";
 
-import { PageHeader, Skeleton, StateBlock, StatCard } from "@/components/domain";
+import { PageHeader, Skeleton, StateBlock } from "@/components/domain";
+import { PortalSettingsPanel } from "@/components/shell/portal-settings-panel";
+import { RoleAssistantWorkspace } from "@/components/shell/role-assistant-workspace";
+import { Albo3DCube } from "@/components/ui/albo-3d-cube";
+import { CountUp } from "@/components/ui/count-up";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, Card, CardHeader, Field, inputClass } from "@/components/ui/primitives";
 import { Reveal, ScrollLine } from "@/components/ui/reveal";
+import { AdminPulseIcon, ProviderIcon, ReportsIcon, ShieldConsentIcon } from "@/components/ui/section-icons";
+import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import {
   useAdminAccounts,
@@ -16,28 +22,41 @@ import {
   useAdminOrganizations,
   useAdminRevokeRole,
   useAdminRuleVersions,
+  useAdminToggleOrganizationStatus,
   useAdminTriggerEnvironmentIngest,
   useAdminUpdateAccountStatus,
+  useAdminUpdateRuleVersionStatus,
   useConsentPurposes,
+  useFeatures,
+  useSetFeature,
 } from "@/lib/api/hooks";
-import type { AdminOrganization, AdminProviderAssignment, AppRole } from "@/lib/api/types";
+import type {
+  AdminOrganization,
+  AdminProviderAssignment,
+  AppRole,
+  CreatedOrganizationResult,
+  FeatureFlags,
+} from "@/lib/api/types";
+import { registerDynamicMockFacility } from "@/lib/auth/auth";
 import { cn, formatDate, relativeTime } from "@/lib/format";
 import {
   ArrowUpRight,
   Building2,
+  Check,
   CloudSun,
+  Copy,
   FileCheck2,
-  Link2,
+  KeyRound,
   Plus,
   RefreshCw,
   ScrollText,
-  Users,
+  Sliders,
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
-type AdminTab = "overview" | "accounts" | "organizations" | "assignments" | "governance" | "audit";
+type AdminTab = "overview" | "accounts" | "organizations" | "assignments" | "governance" | "audit" | "assistant" | "settings";
 
 const ALL_ROLES: AppRole[] = [
   "citizen",
@@ -69,7 +88,7 @@ export default function PlatformAdminPage() {
 function AdminDashboardView() {
   const params = useSearchParams();
   const rawTab = params.get("tab") ?? "overview";
-  const tab: AdminTab = (["overview", "accounts", "organizations", "assignments", "governance", "audit"] as const).includes(
+  const tab: AdminTab = (["overview", "accounts", "organizations", "assignments", "governance", "audit", "assistant", "settings"] as const).includes(
     rawTab as AdminTab,
   )
     ? (rawTab as AdminTab)
@@ -81,11 +100,15 @@ function AdminDashboardView() {
   const { data: rules } = useAdminRuleVersions();
   const { data: purposes } = useConsentPurposes();
   const { data: auditEvents, isLoading: audLoading } = useAdminAuditEvents();
+  const { data: features } = useFeatures();
 
   const updateStatus = useAdminUpdateAccountStatus();
   const assignRole = useAdminAssignRole();
   const revokeRole = useAdminRevokeRole();
   const createOrg = useAdminCreateOrganization();
+  const toggleOrgStatus = useAdminToggleOrganizationStatus();
+  const updateRuleStatus = useAdminUpdateRuleVersionStatus();
+  const setFeature = useSetFeature();
   const createAssignment = useAdminCreateAssignment();
   const endAssignment = useAdminEndAssignment();
   const triggerIngest = useAdminTriggerEnvironmentIngest();
@@ -96,6 +119,9 @@ function AdminDashboardView() {
   const [orgName, setOrgName] = useState("");
   const [orgType, setOrgType] = useState<AdminOrganization["type"]>("health_center");
   const [orgArea, setOrgArea] = useState("Demo District North");
+  const [orgOfficialEmail, setOrgOfficialEmail] = useState("");
+  const [issuedOrgCreds, setIssuedOrgCreds] = useState<CreatedOrganizationResult | null>(null);
+  const [copiedOrg, setCopiedOrg] = useState(false);
 
   const [providerName, setProviderName] = useState("");
   const [citizenHandle, setCitizenHandle] = useState("");
@@ -130,15 +156,40 @@ function AdminDashboardView() {
     e.preventDefault();
     if (!orgName.trim()) return;
     createOrg.mutate(
-      { name: orgName, type: orgType, administrative_area: orgArea },
       {
-        onSuccess: () => {
-          notify({ tone: "success", title: "Organization created", description: orgName.trim() });
+        name: orgName,
+        type: orgType,
+        administrative_area: orgArea,
+        official_email: orgOfficialEmail.trim() || undefined,
+      },
+      {
+        onSuccess: (res) => {
+          registerDynamicMockFacility(res.official_email, res.temporary_password, {
+            id: res.organization.id,
+            display_name: `${res.organization.name} Official`,
+            handle: res.official_email.split("@")[0] ?? "clinic_official",
+            roles: ["facility_user"],
+          });
+          notify({
+            tone: "success",
+            title: "Organization registered & credentials issued",
+            description: `${res.organization.name} official can now sign in to /facility.`,
+          });
           setOrgName("");
-          setOrgDialog(false);
+          setOrgOfficialEmail("");
+          setIssuedOrgCreds(res);
+          setCopiedOrg(false);
         },
+        onError: (err) => notify({ tone: "error", title: "Could not create organization", description: err.message }),
       },
     );
+  }
+
+  function onCopyOrgCreds() {
+    if (!issuedOrgCreds) return;
+    const text = `Albo Organization Official Onboarding\nOrganization: ${issuedOrgCreds.organization.name}\nEmail: ${issuedOrgCreds.official_email}\nTemporary Password: ${issuedOrgCreds.temporary_password}\nInvite Code: ${issuedOrgCreds.invite_code}`;
+    void navigator.clipboard?.writeText(text);
+    setCopiedOrg(true);
   }
 
   function onCreateAssignment(e: React.FormEvent) {
@@ -175,44 +226,124 @@ function AdminDashboardView() {
   }
 
   const TITLES: Record<AdminTab, { title: string; description: string }> = {
-    overview: { title: "Admin overview", description: "Platform health, governance catalogs, and recent redacted audit activity." },
+    overview: { title: "Command", description: "Platform health, governance catalogs, and recent redacted audit activity." },
     accounts: { title: "Accounts & roles", description: "Manage account lifecycle status and role assignments." },
     organizations: { title: "Organizations", description: "Verified health facilities, clinics, and public-health units." },
     assignments: { title: "Provider assignments", description: "Scoped relationships connecting providers to consenting citizens." },
     governance: { title: "Governance & ingest", description: "Approved risk rule versions, consent purposes, and environmental feeds." },
     audit: { title: "Audit log", description: "Append-only redacted security and governance events." },
+    assistant: { title: "Albo governance assistant", description: "Full-screen platform oversight assistant — zero access to personal citizen health records." },
+    settings: { title: "Settings & preferences", description: "Manage your platform creator profile, credentials, alerts, and legal compliance boundary." },
   };
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title={TITLES[tab].title}
-        description={TITLES[tab].description}
-        action={
-          tab === "organizations" ? (
-            <Button size="sm" onClick={() => setOrgDialog(true)}>
-              <Plus /> Add organization
-            </Button>
-          ) : tab === "assignments" ? (
-            <Button size="sm" onClick={() => setAsgDialog(true)}>
-              <Plus /> New assignment
-            </Button>
-          ) : tab === "governance" || tab === "overview" ? (
-            <Button size="sm" variant="secondary" disabled={triggerIngest.isPending} onClick={onRunIngest}>
-              <RefreshCw className={triggerIngest.isPending ? "animate-spin" : undefined} />
-              Run environment ingest
-            </Button>
-          ) : undefined
-        }
-      />
+    <div className="space-y-7">
+      {tab === "overview" ? (
+        <section className="relative -mx-4 -mt-7 px-5 pb-4 pt-8 sm:-mx-6 sm:px-8 lg:-mx-8 lg:px-10">
+          {/* Edgeless atmospheric sky-blue aurora wash dissolving to white */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(ellipse 68% 85% at 78% 35%, rgba(56, 189, 248, 0.22) 0%, rgba(186, 230, 253, 0.14) 45%, rgba(255, 255, 255, 0) 78%), radial-gradient(ellipse 55% 75% at 18% 20%, rgba(14, 165, 233, 0.11) 0%, rgba(255, 255, 255, 0) 72%)",
+            }}
+          />
+          <div className="relative z-10 mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 md:flex-row md:items-center">
+            <div className="max-w-xl">
+              <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-sky-700">
+                <span className="size-1.5 rounded-full bg-low" aria-hidden />
+                Rwanda Law N° 058/2021 compliant · Zero personal health record access
+              </p>
+              <h1 className="mt-2 font-[var(--font-display)] text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+                Platform Command Center
+              </h1>
+              <p className="mt-1.5 text-sm text-ink-soft">
+                Register verified health centers &amp; clinics, govern AI risk rules and feature gates, manage roles, and audit platform security.
+              </p>
+              <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                <Button variant="accent" onClick={() => setOrgDialog(true)}>
+                  Register health center <Plus className="size-4" aria-hidden />
+                </Button>
+                <Button variant="secondary" onClick={() => setAsgDialog(true)}>
+                  <Plus className="size-4" aria-hidden /> New assignment
+                </Button>
+                <Button variant="secondary" disabled={triggerIngest.isPending} onClick={onRunIngest}>
+                  <RefreshCw className={cn("size-4", triggerIngest.isPending && "animate-spin")} aria-hidden />
+                  Run environment ingest
+                </Button>
+              </div>
+            </div>
+
+            {/* True 3D Rotating Albo Governance Cube */}
+            <Albo3DCube variant="admin" className="hidden shrink-0 md:grid" />
+          </div>
+        </section>
+      ) : (
+        <PageHeader
+          title={TITLES[tab].title}
+          description={TITLES[tab].description}
+          action={
+            tab === "organizations" ? (
+              <Button size="sm" variant="accent" onClick={() => setOrgDialog(true)}>
+                <Plus /> Register health center
+              </Button>
+            ) : tab === "assignments" ? (
+              <Button size="sm" variant="accent" onClick={() => setAsgDialog(true)}>
+                <Plus /> New assignment
+              </Button>
+            ) : tab === "governance" ? (
+              <Button size="sm" variant="secondary" disabled={triggerIngest.isPending} onClick={onRunIngest}>
+                <RefreshCw className={triggerIngest.isPending ? "animate-spin" : undefined} />
+                Run environment ingest
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
 
       {tab === "overview" && (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard icon={<Users />} label="Accounts" value={accounts?.length ?? "–"} foot="Synthetic directory" />
-            <StatCard icon={<Building2 />} label="Organizations" value={orgs?.length ?? "–"} foot="Verified entities" />
-            <StatCard icon={<Link2 />} label="Active assignments" value={assignments?.filter((a) => a.status === "active").length ?? "–"} foot="Scoped access" />
-            <StatCard icon={<ScrollText />} label="Audit events" value={auditEvents?.length ?? "–"} foot="Redacted metadata" />
+          <div className="relative">
+            <ScrollLine orientation="horizontal" />
+            <div className="grid divide-y divide-line py-1 sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 xl:divide-x">
+              <Reveal variant="up" className="py-4 xl:pr-6">
+                <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
+                  <ProviderIcon className="size-4" /> Accounts
+                </p>
+                <p className="mt-1.5 font-[var(--font-display)] text-3xl font-semibold text-ink">
+                  <CountUp value={accounts?.length ?? 0} />
+                </p>
+                <p className="mt-0.5 text-xs text-muted">Active user directory</p>
+              </Reveal>
+              <Reveal variant="up" delayMs={60} className="py-4 xl:px-6">
+                <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
+                  <ShieldConsentIcon className="size-4" /> Organizations
+                </p>
+                <p className="mt-1.5 font-[var(--font-display)] text-3xl font-semibold text-ink">
+                  <CountUp value={orgs?.length ?? 0} />
+                </p>
+                <p className="mt-0.5 text-xs text-muted">Verified health centers &amp; clinics</p>
+              </Reveal>
+              <Reveal variant="up" delayMs={120} className="py-4 xl:px-6">
+                <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
+                  <AdminPulseIcon className="size-4" /> Active assignments
+                </p>
+                <p className="mt-1.5 font-[var(--font-display)] text-3xl font-semibold text-ink">
+                  <CountUp value={assignments?.filter((a) => a.status === "active").length ?? 0} />
+                </p>
+                <p className="mt-0.5 text-xs text-muted">Scoped provider access</p>
+              </Reveal>
+              <Reveal variant="up" delayMs={180} className="py-4 xl:pl-6">
+                <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
+                  <ReportsIcon className="size-4" /> Audit events
+                </p>
+                <p className="mt-1.5 font-[var(--font-display)] text-3xl font-semibold text-ink">
+                  <CountUp value={auditEvents?.length ?? 0} />
+                </p>
+                <p className="mt-0.5 text-xs text-muted">Immutable redacted metadata</p>
+              </Reveal>
+            </div>
           </div>
 
           <div className="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
@@ -331,7 +462,7 @@ function AdminDashboardView() {
       )}
 
       {tab === "organizations" && (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {orgLoading && <Skeleton className="h-36" />}
           {orgs?.map((org) => (
             <Card key={org.id}>
@@ -340,13 +471,37 @@ function AdminDashboardView() {
                   <p className="font-semibold text-ink">{org.name}</p>
                   <p className="mt-0.5 text-xs text-muted">{org.administrative_area}</p>
                 </div>
-                <span className="rounded-full bg-low-bg px-2.5 py-0.5 text-[11px] font-medium text-low">
+                <span
+                  className={cn(
+                    "rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                    org.status === "active" ? "bg-low-bg text-low" : "bg-neutral-bg text-neutral",
+                  )}
+                >
                   {org.status}
                 </span>
               </div>
-              <p className="mt-4 text-xs text-ink-soft">
-                Type: <span className="font-medium">{org.type.replace(/_/g, " ")}</span> · {org.member_count} members
-              </p>
+              <div className="mt-4 flex items-center justify-between gap-2">
+                <p className="text-xs text-ink-soft">
+                  Type: <span className="font-medium">{org.type.replace(/_/g, " ")}</span> · {org.member_count} members
+                </p>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={toggleOrgStatus.isPending}
+                  onClick={() =>
+                    toggleOrgStatus.mutate(org.id, {
+                      onSuccess: (updated) =>
+                        notify({
+                          tone: "info",
+                          title: `Organization ${updated.status}`,
+                          description: updated.name,
+                        }),
+                    })
+                  }
+                >
+                  {org.status === "active" ? "Suspend" : "Activate"}
+                </Button>
+              </div>
             </Card>
           ))}
         </div>
@@ -399,39 +554,111 @@ function AdminDashboardView() {
       )}
 
       {tab === "governance" && (
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="space-y-6">
           <Card>
-            <CardHeader icon={<FileCheck2 />} title="Risk rule versions" />
-            <ul className="space-y-2.5">
-              {rules?.map((r) => (
-                <li key={r.id} className="flex items-center justify-between gap-3 rounded-xl bg-surface-muted/70 px-3.5 py-2.5 text-sm">
-                  <div>
-                    <p className="font-medium text-ink">{r.use_case_code}</p>
-                    <p className="text-xs text-muted">{r.rule_model_version}</p>
-                  </div>
-                  <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-medium", STATUS_BADGE[r.status])}>
-                    {r.status}
-                  </span>
-                </li>
-              ))}
+            <CardHeader icon={<Sliders />} title="Platform feature kill switches" action={<span className="text-xs text-muted">Runtime governance gates</span>} />
+            <ul className="grid gap-x-8 divide-y divide-line border-t border-line md:grid-cols-2">
+              {(
+                [
+                  { flag: "checkins", label: "Wellbeing check-ins", body: "Preventive check-in workflow & crisis escalation." },
+                  { flag: "assistant", label: "AI Assistant", body: "Conversational preventive support with safety guardrails." },
+                  { flag: "consultations", label: "Consultations", body: "Provider visit & consultation requests." },
+                  { flag: "provider_portal", label: "Provider portal", body: "Scoped provider views & append-only follow-ups." },
+                  { flag: "later_previews", label: "Regional advisories & devices", body: "k-anonymized regional fusion & Phase 2 modules." },
+                ] as { flag: keyof FeatureFlags; label: string; body: string }[]
+              ).map(({ flag, label, body }) => {
+                const on = !!features?.[flag];
+                return (
+                  <li key={flag} className="flex items-center justify-between gap-3 py-3.5">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-ink">{label}</p>
+                      <p className="text-xs text-muted">{body}</p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={on}
+                      aria-label={`Toggle ${label}`}
+                      disabled={!features || setFeature.isPending}
+                      onClick={() =>
+                        setFeature.mutate(
+                          { flag, enabled: !on },
+                          { onSuccess: () => notify({ tone: "info", title: `${label} ${!on ? "enabled" : "disabled"}` }) },
+                        )
+                      }
+                      className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors", on ? "bg-sky-500" : "bg-line")}
+                    >
+                      <span className={cn("absolute left-0.5 top-0.5 size-5 rounded-full bg-white transition-transform duration-200", on && "translate-x-5")} />
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           </Card>
-          <Card>
-            <CardHeader icon={<CloudSun />} title="Consent purposes (v1)" />
-            <ul className="space-y-2.5">
-              {purposes?.map((p) => (
-                <li key={p.code} className="flex items-center justify-between gap-3 rounded-xl bg-surface-muted/70 px-3.5 py-2.5 text-sm">
-                  <div>
-                    <p className="font-medium text-ink">{p.title}</p>
-                    <p className="text-xs text-muted">{p.code} · {p.version}</p>
-                  </div>
-                  <span className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-medium text-ink-soft">
-                    {p.required ? "Required" : "Optional"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Card>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card>
+              <CardHeader icon={<FileCheck2 />} title="Risk rule versions" />
+              <ul className="divide-y divide-line border-t border-line">
+                {rules?.map((r) => (
+                  <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                    <div>
+                      <p className="font-semibold text-ink">{r.use_case_code}</p>
+                      <p className="text-xs text-muted">{r.rule_model_version}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-semibold", STATUS_BADGE[r.status])}>
+                        {r.status}
+                      </span>
+                      {r.status !== "active" ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            updateRuleStatus.mutate(
+                              { ruleId: r.id, status: "active" },
+                              { onSuccess: () => notify({ tone: "success", title: `Activated ${r.rule_model_version}` }) },
+                            )
+                          }
+                        >
+                          Activate
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            updateRuleStatus.mutate(
+                              { ruleId: r.id, status: "retired" },
+                              { onSuccess: () => notify({ tone: "info", title: `Retired ${r.rule_model_version}` }) },
+                            )
+                          }
+                        >
+                          Retire
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+            <Card>
+              <CardHeader icon={<CloudSun />} title="Consent purposes (v1)" />
+              <ul className="divide-y divide-line border-t border-line">
+                {purposes?.map((p) => (
+                  <li key={p.code} className="flex items-center justify-between gap-3 py-3 text-sm">
+                    <div>
+                      <p className="font-semibold text-ink">{p.title}</p>
+                      <p className="text-xs text-muted">{p.code} · {p.version}</p>
+                    </div>
+                    <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
+                      {p.required ? "Required" : "Optional"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          </div>
         </div>
       )}
 
@@ -465,32 +692,98 @@ function AdminDashboardView() {
         </section>
       )}
 
-      <Dialog open={orgDialog} onClose={() => setOrgDialog(false)} title="Create organization">
-        <form onSubmit={onCreateOrg} className="space-y-4">
-          <Field id="org-name" label="Organization name">
-            <input id="org-name" className={inputClass} value={orgName} onChange={(e) => setOrgName(e.target.value)} required />
-          </Field>
-          <Field id="org-type" label="Type">
-            <select
-              id="org-type"
-              className={inputClass}
-              value={orgType}
-              onChange={(e) => setOrgType(e.target.value as AdminOrganization["type"])}
-            >
-              <option value="health_center">Health center</option>
-              <option value="hospital">Hospital</option>
-              <option value="clinic">Clinic</option>
-              <option value="public_health_program">Public health program</option>
-            </select>
-          </Field>
-          <Field id="org-area" label="Administrative area">
-            <input id="org-area" className={inputClass} value={orgArea} onChange={(e) => setOrgArea(e.target.value)} required />
-          </Field>
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setOrgDialog(false)}>Cancel</Button>
-            <Button type="submit" disabled={createOrg.isPending}>Create</Button>
+      {tab === "assistant" && <RoleAssistantWorkspace role="admin" />}
+
+      {tab === "settings" && <PortalSettingsPanel role="admin" />}
+
+      <Dialog
+        open={orgDialog}
+        onClose={() => {
+          setOrgDialog(false);
+          setIssuedOrgCreds(null);
+        }}
+        title={issuedOrgCreds ? "Clinic official credentials issued" : "Register health center / organization"}
+        description={
+          issuedOrgCreds
+            ? "Share these one-time credentials with the organization's official. In production, this password is shown once and must be changed on first sign-in."
+            : "Approve a new health center, clinic, hospital, or public-health program and issue official login credentials."
+        }
+      >
+        {issuedOrgCreds ? (
+          <div className="space-y-4">
+            <div className="space-y-2.5 border-l-[3px] border-sky-500 bg-sky-50/60 p-4 text-sm">
+              <p className="flex items-center gap-2 font-semibold text-ink">
+                <KeyRound className="size-4 text-sky-600" aria-hidden />
+                {issuedOrgCreds.organization.name} ({issuedOrgCreds.organization.administrative_area})
+              </p>
+              <dl className="grid grid-cols-[120px_1fr] gap-y-1.5 text-xs">
+                <dt className="text-muted">Official email</dt>
+                <dd className="font-mono font-semibold text-ink">{issuedOrgCreds.official_email}</dd>
+                <dt className="text-muted">Temp password</dt>
+                <dd className="font-mono font-semibold text-sky-700">{issuedOrgCreds.temporary_password}</dd>
+                <dt className="text-muted">Invite code</dt>
+                <dd className="font-mono text-ink">{issuedOrgCreds.invite_code}</dd>
+                <dt className="text-muted">Expires</dt>
+                <dd className="text-ink-soft">{formatDate(issuedOrgCreds.expires_at)}</dd>
+              </dl>
+            </div>
+            <p className="text-xs text-muted">
+              This organization official can now sign in at <code>/sign-in</code> to manage doctors, nurses, and anonymized area uploads in <code>/facility</code>.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="secondary" onClick={onCopyOrgCreds}>
+                {copiedOrg ? <Check /> : <Copy />} {copiedOrg ? "Copied" : "Copy credentials"}
+              </Button>
+              <Button
+                variant="accent"
+                onClick={() => {
+                  setOrgDialog(false);
+                  setIssuedOrgCreds(null);
+                }}
+              >
+                Done
+              </Button>
+            </div>
           </div>
-        </form>
+        ) : (
+          <form onSubmit={onCreateOrg} className="space-y-4">
+            <Field id="org-name" label="Organization name">
+              <input id="org-name" className={inputClass} placeholder="e.g. Kigali Central Preventive Clinic" value={orgName} onChange={(e) => setOrgName(e.target.value)} required />
+            </Field>
+            <Field id="org-type" label="Type">
+              <Select
+                id="org-type"
+                value={orgType}
+                onChange={setOrgType}
+                options={[
+                  { value: "health_center", label: "Health center" },
+                  { value: "hospital", label: "Hospital" },
+                  { value: "clinic", label: "Clinic" },
+                  { value: "public_health_program", label: "Public health program" },
+                ]}
+              />
+            </Field>
+            <Field id="org-area" label="Administrative area">
+              <input id="org-area" className={inputClass} value={orgArea} onChange={(e) => setOrgArea(e.target.value)} required />
+            </Field>
+            <Field id="org-email" label="Clinic official email" optional hint="Auto-generated if left blank">
+              <input
+                id="org-email"
+                type="email"
+                className={inputClass}
+                placeholder="official@clinic.albo.example"
+                value={orgOfficialEmail}
+                onChange={(e) => setOrgOfficialEmail(e.target.value)}
+              />
+            </Field>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="secondary" onClick={() => setOrgDialog(false)}>Cancel</Button>
+              <Button type="submit" variant="accent" disabled={createOrg.isPending}>
+                {createOrg.isPending ? "Registering…" : "Register & issue credentials"}
+              </Button>
+            </div>
+          </form>
+        )}
       </Dialog>
 
       <Dialog open={asgDialog} onClose={() => setAsgDialog(false)} title="Create provider assignment">
