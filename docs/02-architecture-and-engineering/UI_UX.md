@@ -308,18 +308,15 @@ The first release is a responsive web application:
 
 ## 17. Design-system guidance
 
-The final design system should define:
+The final design system defines:
 
-- Color tokens and semantic status colors
-- Typography scale
-- Spacing and layout tokens
-- Buttons, links, inputs, selects, dialogs, cards, alerts, tables, tabs, and navigation
-- Risk-indicator components
-- Consent and privacy components
-- Source, freshness, and limitation badges
-- Empty, loading, stale, and error states
-- Responsive breakpoints
-- Accessibility behavior
+- **Flat architectural color & typography tokens (`ADR-020`, `ADR-025`):** Flat sky-blue (`#f2f8ff`, `#eef6ff`) and crisp `#ffffff` surfaces separated by `#dceaf9` hairlines, subtle `2px` sky top accent borders, `#0c1b2e` high-contrast ink, and `Sora` display paired with `Plus Jakarta Sans` body typography.
+- **Engineered card & stat primitives:** Standardized `<Card>` variants (`surface`, `hairline`, `interactive`, `callout`), `<CardHeader>` (icon well, eyebrow, subtitle, action), `<CardFooter>`, and `<StatCard>` KPI tiles with bounded progress indicators.
+- **Precision-first motion system (`globals.css`, `reveal.tsx`, `toast.tsx`):**
+  - Tight micro-travel transforms (`6px–12px`, `--ease-precision`, `150ms–360ms` transitions) so settled cards remain rock-solid during scroll (`once = true` on `<Reveal>` and `<ScrollLine />`).
+  - One-shot `680ms` sky-blue `<ScrollLine />` horizontal/vertical hairline trace sweeps and crisp `220ms` `animate-toast-in` notifications.
+  - Universal `prefers-reduced-motion: reduce` media query and observer bailouts clamping motion to near-zero.
+- **Domain workflows:** Non-diagnostic `<RiskLevelBadge>` neutral styling for non-complete statuses (`queued`, `processing`, `superseded`, `limited`, `failed`), opt-in facility travel-time estimation with calm `FR-028` fallback when location isn't shared, report preview/download modal showing mandatory non-diagnostic disclaimers and 5-minute presigned link expiry cues, and consent/source/freshness badges.
 
 Components should be implemented once and reused. A component may not hide important health limitations or authorization information.
 
@@ -369,7 +366,7 @@ The first-release design is ready for implementation when:
 
 ## 21. Open design decisions
 
-- Final visual identity, color palette, and typography (proposed direction and logo in `ADR-020`; needs design review)
+- Final visual identity, precision motion, and card primitives implemented in `frontend/` (`ADR-020`, `ADR-025`; pending clinical/branding sign-off for public launch)
 - First-release language and localization approach
 - Exact dashboard information hierarchy
 - First-release risk-level vocabulary and wording

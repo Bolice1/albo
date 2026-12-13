@@ -14,6 +14,13 @@ Every significant change to requirements, APIs, database schemas, security/priva
 
 ## [Unreleased — Frontend onboarding track (`frontend/`)]
 
+### 2026-12-13 — Live Backend Reconciliation, Precision Motion/Card System, Backend Runtime Fix & Frontend CI
+
+- **Backend Bun runtime alias resolution (`ADR-025`):** Added `backend/tsconfig.runtime.json` and wired it into `backend/Dockerfile` (`runtime` stage) to resolve the `@config/*` compiled `dist/` crash recorded in `PROJECT_STATUS.md` §9.1.
+- **Live frontend-to-backend integration & auth boundary (`frontend/`):** Added `src/lib/auth/session.ts` (strictly in-memory tokens), `createSupabaseAuth` & non-production `createLocalDevJwtAuth` (`/api/dev-auth/token`, gated 404 in production), `createLiveApi` & `src/lib/api/live-mappers.ts` with `X-Request-Id` / `Idempotency-Key` headers and `ADR-014` (`level: null`) normalization, plus route/onboarding/role layout guards.
+- **UI craftsmanship, precision motion & care/report workflows (`frontend/`):** Refined `globals.css`, `reveal.tsx`, `primitives.tsx` (`Card` variants `surface|hairline|interactive|callout`, `CardHeader`, `CardFooter`), `domain/index.tsx` (`StatCard` with bounded progress bar), and `toast.tsx` (`animate-toast-in`); upgraded KPIs and cards across `health-inputs`, `admin`, `provider`, `referrals`, and `consultations`; wired opt-in `getFacilityDetail` travel estimator (`FR-028` fallback) and `PublicProvider` contact requests in `/care`, report preview/download modal via `api.getReport` in `/reports`, ready export downloads in `DataRightsCard`, adult/area preferences in onboarding/settings, and Rwanda district selector for admin environment ingest.
+- **Security headers, Docker & CI parity:** Added Next.js security headers (`CSP`, `HSTS`, `X-Frame-Options`, `Permissions-Policy`) in `frontend/next.config.ts`, `GET /api/health` + updated `frontend/Dockerfile` healthcheck, `frontend/.env.example`, `frontend/README.md`, `127.0.0.1:3000` CORS in `docker-compose.yml`, and the `frontend` job + `albo-frontend:ci` Docker build in `.github/workflows/ci.yml`.
+
 ### 2026-12-12 — Provider & clinic intake, area environmental fusion advisories (`ADR-021`), and role-separated workspaces
 
 - **Recorded `ADR-023` (`DECISIONS.md`) & added Role-Aware AI Copilot (`frontend/`):** Added a sleek slide-over Albo AI Copilot accessible across Citizen, Provider, Clinic Official, and Platform Admin workspaces with strict role isolation, deterministic crisis screening, and human-in-the-loop 1-click guided actions.

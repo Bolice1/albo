@@ -19,6 +19,8 @@ const ACTION: Record<AssistantActionCode, (latestId?: string) => { href: string;
   view_facilities: () => ({ href: "/care", label: "Find care" }),
   view_risk_detail: (id) => ({ href: id ? `/risk/${id}` : "/risk", label: "View indicator" }),
   start_check_in: () => ({ href: "/check-ins", label: "Start a check-in" }),
+  complete_check_in: () => ({ href: "/check-ins", label: "Start a check-in" }),
+  manage_consents: () => ({ href: "/settings/consent", label: "Manage consent" }),
   contact_emergency_support: () => ({ href: "/support", label: "Emergency support" }),
 };
 

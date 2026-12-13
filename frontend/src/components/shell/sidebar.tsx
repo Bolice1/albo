@@ -1,6 +1,6 @@
 "use client";
 
-import { qk, useFeatures, useMe } from "@/lib/api/hooks";
+import { useFeatures, useMe } from "@/lib/api/hooks";
 import type { FeatureFlags } from "@/lib/api/types";
 import { auth } from "@/lib/auth/auth";
 import { cn } from "@/lib/format";
@@ -197,7 +197,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   async function onSignOut() {
     onNavigate?.();
     await auth.signOut();
-    qc.removeQueries({ queryKey: qk.me });
+    qc.clear();
     router.push("/sign-in");
   }
 

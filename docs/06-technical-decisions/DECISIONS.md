@@ -398,6 +398,23 @@ When making or resolving a decision:
   - Preserves the verified chain of trust: `platform_admin` → `organization (QR/code)` → `facility_user` → `provider` ← `citizen (scan + explicit consent)`.
 - **Related documents:** [REQUIREMENTS.md](../01-project-foundation/REQUIREMENTS.md) FR-031, FR-043–FR-046, [API_DOCUMENTATION.md](../02-architecture-and-engineering/API_DOCUMENTATION.md) §8.5, [ACCESS_CONTROL.md](../03-security-and-privacy/ACCESS_CONTROL.md) §6
 
+### ADR-025 — Live frontend-to-backend integration, in-memory OIDC session boundary, precision-first UI system, and Bun Docker runtime alias resolution
+
+- **Status:** Accepted (`frontend/` + `backend/` runtime/CI/UI alignment)
+- **Date:** 2026-12-13
+- **Deciders / Owner:** Frontend, Backend, Architecture, and Security Engineering
+- **Context:** Integrating the Next.js frontend with the NestJS core API required resolving compiled `@config/*` path-alias failures in `backend/Dockerfile`, reconciling mocked vs. live DTO shapes (`ADR-010`, `ADR-014`), establishing OIDC/dev-JWT authentication without persisting tokens in browser web storage, upgrading card/animation craftsmanship for clarity and calm restraint, and gating frontend lint/typecheck/tests/builds in CI.
+- **Decision:**
+  1. **Backend Bun Docker runtime alias resolution:** Added `backend/tsconfig.runtime.json` mapping compiled `dist/*` path aliases (`@common/*`, `@config/*`, `@database/*`, `@modules/*`, `@integrations/*`, `@jobs/*`) and copied it into the `runtime` stage of `backend/Dockerfile` (`bun --tsconfig-override=tsconfig.runtime.json` / `./tsconfig.json`) so NestJS API and BullMQ worker containers resolve `@config/*` natively in Bun.
+  2. **Strict in-memory auth session (`session.ts` + `auth.ts` + `/api/dev-auth/token`):** Access tokens are held exclusively in module memory (`frontend/src/lib/auth/session.ts`) and never written to `localStorage` or `sessionStorage`. Live mode supports Supabase OIDC (`createSupabaseAuth`) or a server-side non-production HS256 JWT helper (`POST /api/dev-auth/token`, strictly returning `404` when `NODE_ENV === "production"` or `ALBO_ALLOW_DEV_JWT === "false"`).
+  3. **Reconciled live API client & normalizers (`client.ts` + `live-mappers.ts`):** `createLiveApi` attaches `Bearer` tokens, `X-Request-Id`, and `Idempotency-Key` headers; maps NestJS DTO payloads (`numeric_value`/`text_value`, `purpose_code`, `use_case_code`, `area_code`); preserves the `ADR-014` invariant (`level: null` whenever `status !== "complete"`); and wires opt-in facility directions (`FR-028`), report preview/downloads with non-diagnostic disclaimers, data export downloads, and Rwanda district-scoped admin ingest.
+  4. **Precision-first motion & engineered card system:** Uses crisp `2px` sky top accent hairlines on flat `#ffffff`/`#eef6ff` surfaces (`Card` variants `surface`, `hairline`, `interactive`, `callout`, `StatCard` with bounded progress bar), one-shot (`once = true`) micro-travel `<Reveal>` (`360ms`, `--ease-precision`), one-shot `<ScrollLine />` sweeps (`680ms`), `150ms` tactile feedback, and full `prefers-reduced-motion: reduce` support.
+  5. **Security headers & CI parity:** Added Next.js response security headers (`CSP`, `HSTS`, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`), `/api/health` container probe, and a dedicated `frontend` job + `albo-frontend:ci` Docker build in `.github/workflows/ci.yml`.
+- **Consequences:**
+  - `backend/` and `frontend/` build cleanly under Bun with frozen lockfiles and unified CI verification.
+  - Refreshing the browser clears in-memory tokens by design (`SECURITY.md` §8.3), preventing web-storage token exfiltration until an HTTP-only BFF session layer is introduced if desired later.
+- **Related documents:** [UI_UX.md](../02-architecture-and-engineering/UI_UX.md) §17, [SECURITY.md](../03-security-and-privacy/SECURITY.md) §8.3, [PROJECT_STATUS.md](../PROJECT_STATUS.md) §8–10
+
 ---
 
 ## 4. Remaining open decisions register (`OPEN-006` to `OPEN-013` — post-Slice 1 & pre-production gates)

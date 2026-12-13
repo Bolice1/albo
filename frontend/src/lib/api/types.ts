@@ -1,22 +1,44 @@
 /**
  * Client-side view types for the Albo public API (`/api/v1`).
  *
- * PROVISIONAL: These follow docs/02-architecture-and-engineering/API_DOCUMENTATION.md
- * (snake_case, `{ data, meta }` envelope). They must be reconciled against the
- * real backend responses during integration — the backend is still evolving and
- * is intentionally not modified by the frontend track.
+ * Reconciled with `backend/src/modules/*` DTOs & views (`ADR-010`, `ADR-014`, `ADR-015`, `ADR-018`)
+ * and supporting `ADR-019`–`ADR-024` preview/portal workflows.
  */
 
 export type RiskLevel = "low" | "moderate" | "high";
-export type RiskStatus = "complete" | "limited" | "failed";
-export type InputSource = "self_reported" | "imported" | "generated";
-export type InputStatus = "active" | "superseded";
+export type RiskStatus = "complete" | "limited" | "failed" | "queued" | "processing" | "superseded";
+export type InputSource = "self_reported" | "imported" | "generated" | "provider_recorded";
+export type InputStatus = "active" | "corrected" | "superseded" | "retracted";
+
+export interface RwandaAreaOption {
+  code: string;
+  label: string;
+  province: string;
+}
+
+export const APPROVED_RWANDA_AREAS: readonly RwandaAreaOption[] = [
+  { code: "RW-01-GASABO", label: "Gasabo District, City of Kigali", province: "City of Kigali" },
+  { code: "RW-01-NYARUGENGE", label: "Nyarugenge District, City of Kigali", province: "City of Kigali" },
+  { code: "RW-01-KICUKIRO", label: "Kicukiro District, City of Kigali", province: "City of Kigali" },
+  { code: "RW-02-RWAMAGANA", label: "Rwamagana District, Eastern Province", province: "Eastern Province" },
+  { code: "RW-03-MUSANZE", label: "Musanze District, Northern Province", province: "Northern Province" },
+  { code: "RW-04-RUBAVU", label: "Rubavu District, Western Province", province: "Western Province" },
+  { code: "RW-05-HUYE", label: "Huye District, Southern Province", province: "Southern Province" },
+] as const;
+
+export const RWANDA_AREA_OPTIONS = APPROVED_RWANDA_AREAS;
 
 export interface Me {
   id: string;
   display_name: string;
   handle: string;
   roles: string[];
+  account_status?: AccountStatus;
+  preferred_language?: string;
+  timezone?: string;
+  birth_year?: number | null;
+  administrative_area_code?: string | null;
+  onboarding_completed_at?: string | null;
 }
 
 /**
@@ -50,13 +72,15 @@ export interface ContributingFactor {
   code: string;
   label: string;
   direction: "raises" | "lowers" | "neutral";
+  source_field?: string;
+  observed_at?: string;
 }
 
 export interface RiskAssessment {
   id: string;
   use_case: string;
   status: RiskStatus;
-  /** Always `null` when status is `limited` or `failed` (ADR-003, ADR-014). */
+  /** Always `null` when status is not `complete` (ADR-003, ADR-014). */
   level: RiskLevel | null;
   calculated_at: string;
   rule_model_version: string;
@@ -64,30 +88,56 @@ export interface RiskAssessment {
   limitations: string[];
   recommended_next_steps: string[];
   missing_inputs?: string[];
+  provenance?: {
+    input_snapshot_id: string;
+  };
 }
 
 export interface Facility {
   id: string;
   name: string;
   type: string;
+  facility_type?: string;
   services: string[];
   address: string;
+  administrative_area_code?: string;
   contact: string | null;
+  contact_email?: string | null;
+  opening_hours_summary?: string | null;
+  availability_caveat?: string | null;
+  distance_km?: number | null;
   location: { lat: number; lng: number };
   source: string;
   last_verified_at: string;
 }
 
-export type ReferralStatus = "requested" | "acknowledged" | "completed" | "cancelled";
+export interface FacilityDirections {
+  directions_available: boolean;
+  provider_name: string;
+  distance_km: number | null;
+  estimated_travel_minutes: number | null;
+  travel_mode: "driving" | "walking";
+  route_summary_note: string;
+  unavailable_reason: string | null;
+}
+
+export interface FacilityDetail extends Facility {
+  directions: FacilityDirections | null;
+}
+
+export type ReferralStatus = "requested" | "acknowledged" | "accepted" | "declined" | "completed" | "cancelled";
 
 export interface Referral {
   id: string;
-  facility_id: string;
+  facility_id: string | null;
+  provider_user_id?: string | null;
   facility_name: string;
   reason_category: string;
+  type?: "facility_referral" | "provider_contact_request" | "appointment_request";
   status: ReferralStatus;
   requested_at: string;
   preferred_date: string | null;
+  notes_summary?: string | null;
 }
 
 export interface NotificationItem {
@@ -95,6 +145,7 @@ export interface NotificationItem {
   category: "safety" | "reminder" | "report" | "system";
   title: string;
   body: string;
+  target_path?: string | null;
   created_at: string;
   read_at: string | null;
 }
@@ -119,17 +170,33 @@ export interface EnvironmentObservation {
   area_label: string;
   source: string;
   observed_at: string;
+  is_stale?: boolean;
+  regional_caveat?: string;
 }
 
 export type ReportStatus = "queued" | "generating" | "ready" | "failed" | "expired";
 export type ReportFormat = "pdf" | "html" | "json";
+export type ReportCategoryCode =
+  | "health_inputs"
+  | "risk_assessments"
+  | "environmental_context"
+  | "provider_follow_ups";
 
 export interface ReportAccessGrant {
   id: string;
   grantee_name: string;
   grantee_role: "provider" | "community_health_worker";
+  granted_to_user_id?: string;
+  purpose?: string;
   granted_at: string;
   expires_at: string;
+}
+
+export interface ReportDownloadLink {
+  url: string;
+  expires_in_seconds: number;
+  expires_at: string;
+  format?: ReportFormat;
 }
 
 export interface Report {
@@ -141,15 +208,30 @@ export interface Report {
   requested_at: string;
   completed_at: string | null;
   shared_with?: ReportAccessGrant[];
+  included_categories?: ReportCategoryCode[];
+  template_version?: string;
+  non_diagnostic_disclaimer?: string;
+  source_summary?: Record<string, unknown>;
+  download?: ReportDownloadLink | null;
+}
+
+export interface ReportDetail extends Report {
+  non_diagnostic_disclaimer: string;
+  included_categories: ReportCategoryCode[];
+  download: ReportDownloadLink | null;
+  artifact_content?: string;
 }
 
 export interface ConsentPurpose {
+  id?: string;
   code: string;
   version: string;
   title: string;
   description: string;
+  data_categories?: string[];
   data_involved: string;
   required: boolean;
+  status?: "active" | "retired";
 }
 
 export interface ConsentRecord {
@@ -157,7 +239,7 @@ export interface ConsentRecord {
   purpose_code: string;
   version: string;
   status: "granted" | "withdrawn";
-  granted_at: string;
+  granted_at: string | null;
   withdrawn_at: string | null;
 }
 
@@ -199,7 +281,11 @@ export interface NotificationPreferences {
 /** `PATCH /api/v1/me/profile` permitted fields (FR-005). */
 export interface ProfileUpdate {
   display_name?: string;
+  birth_year?: number | null;
+  administrative_area_code?: string | null;
   preferred_language?: string;
+  timezone?: string;
+  mark_onboarding_completed?: boolean;
 }
 
 /** `POST/GET /api/v1/me/data-exports` (FR-006, DP-007). */
@@ -209,9 +295,20 @@ export interface DataExport {
   requested_at: string;
   completed_at: string | null;
   expires_at: string | null;
+  download?: {
+    url: string;
+    expires_in_seconds: number;
+    expires_at: string;
+  } | null;
+  summary?: Record<string, unknown>;
 }
 
-/** `POST /api/v1/me/account-deletion-requests` (FR-006). Backend grace period: 30 days. */
+export interface DataExportDetail extends DataExport {
+  download_url: string | null;
+  summary?: Record<string, unknown>;
+}
+
+/** `POST /api/v1/me/deletion-requests` (FR-006). Backend grace period: 30 days. */
 export interface AccountDeletionRequest {
   id: string;
   status: "requested" | "grace_period" | "completed" | "cancelled";
@@ -276,6 +373,8 @@ export type AssistantActionCode =
   | "view_facilities"
   | "view_risk_detail"
   | "start_check_in"
+  | "complete_check_in"
+  | "manage_consents"
   | "contact_emergency_support";
 
 export interface AssistantTurn {
@@ -294,7 +393,7 @@ export interface AssistantTurn {
 export interface AssistantConversation {
   id: string;
   title: string;
-  status: "active" | "closed";
+  status: "active" | "closed" | string;
   last_message_at: string | null;
   turns: AssistantTurn[];
 }
@@ -305,7 +404,9 @@ export type ConsultationStatus = "requested" | "scheduled" | "completed" | "canc
 
 export interface Consultation {
   id: string;
+  provider_user_id?: string;
   provider_name: string;
+  organization_id?: string | null;
   organization_name: string;
   status: ConsultationStatus;
   purpose: string;
@@ -317,13 +418,15 @@ export interface Consultation {
 
 /* ------------------------------- Provider portal --------------------------- */
 
+export type ProviderPortalScope = "health_inputs" | "risk_assessments" | "follow_ups";
+
 export interface AssignedCitizen {
   assignment_id: string;
   citizen_user_id: string;
   display_name: string;
   administrative_area: string;
   organization_name: string;
-  allowed_scopes: ("health_inputs" | "risk_assessments" | "follow_ups")[];
+  allowed_scopes: ProviderPortalScope[];
   starts_at: string;
   ends_at: string | null;
   latest_level: RiskLevel | null;
@@ -460,7 +563,7 @@ export interface CitizenProviderConfirmation {
   provider_name: string;
   provider_role: "provider" | "community_health_worker";
   organization_name: string;
-  allowed_scopes: ("health_inputs" | "risk_assessments" | "follow_ups")[];
+  allowed_scopes: ProviderPortalScope[];
   confirmation_status: "pending" | "confirmed" | "declined" | "revoked";
   requested_at: string;
   responded_at: string | null;
@@ -511,9 +614,11 @@ export interface RegionalIndicator {
 
 export interface PublicProvider {
   id: string;
+  user_account_id?: string;
   display_name: string;
   role: "provider" | "community_health_worker";
   specialty: string;
+  organization_id?: string | null;
   organization_name: string;
   administrative_area: string;
   languages: string[];
@@ -525,6 +630,7 @@ export interface PublicProvider {
 
 export type AccountStatus = "active" | "suspended" | "pending_deletion";
 export type AppRole = "citizen" | "provider" | "facility_user" | "community_health_worker" | "platform_admin";
+export type RoleCode = AppRole;
 
 export interface AdminAccount {
   id: string;
@@ -558,7 +664,7 @@ export interface AdminProviderAssignment {
   citizen_handle: string;
   organization_name: string;
   status: "active" | "ended";
-  allowed_scopes: ("health_inputs" | "risk_assessments" | "follow_ups")[];
+  allowed_scopes: ProviderPortalScope[];
   starts_at: string;
   ends_at: string | null;
 }
@@ -596,5 +702,5 @@ export interface ClinicCheckInProfile {
 export interface CitizenClinicConnectInput {
   clinic_code: string;
   provider_id: string;
-  allowed_scopes: ("health_inputs" | "risk_assessments" | "follow_ups")[];
+  allowed_scopes: ProviderPortalScope[];
 }

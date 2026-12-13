@@ -8,8 +8,9 @@ import { Logo } from "@/components/shell/sidebar";
 import { Button } from "@/components/ui/primitives";
 import { ScrollProgressBar } from "@/components/ui/reveal";
 import { useToast } from "@/components/ui/toast";
+import { ApiRequestError } from "@/lib/api/client";
 import { qk, useMe } from "@/lib/api/hooks";
-import { auth } from "@/lib/auth/auth";
+import { auth, clearAccessToken, isLiveApiMode, useAuthSession } from "@/lib/auth/auth";
 import { cn } from "@/lib/format";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -77,17 +78,29 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   const params = useSearchParams();
   const qc = useQueryClient();
   const { notify } = useToast();
-  const { data: me, isLoading } = useMe();
+  const liveMode = isLiveApiMode();
+  const session = useAuthSession();
+  const { data: me, error: meError, isLoading } = useMe();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const activeTab = params.get("tab") ?? "overview";
   const isAdmin = !!me?.roles.includes("platform_admin");
 
   useEffect(() => {
-    if (!isLoading && !isAdmin) {
+    if (liveMode && !session.authenticated) {
+      router.replace("/sign-in");
+      return;
+    }
+    if (liveMode && meError instanceof ApiRequestError && meError.status === 401) {
+      clearAccessToken();
+      qc.clear();
+      router.replace("/sign-in");
+      return;
+    }
+    if (!isLoading && me && !isAdmin) {
       router.replace("/dashboard");
     }
-  }, [isLoading, isAdmin, router]);
+  }, [liveMode, session.authenticated, meError, isLoading, me, isAdmin, qc, router]);
 
   async function onSignOut() {
     await auth.signOut();

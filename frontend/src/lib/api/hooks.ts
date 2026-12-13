@@ -1,7 +1,13 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type NewHealthInput, type NewReferral } from "./client";
+import {
+  api,
+  type GrantReportAccessPayload,
+  type NewHealthInput,
+  type NewReferral,
+  type RequestConsultationPayload,
+} from "./client";
 import type {
   AccountStatus,
   AdminOrganization,
@@ -25,6 +31,12 @@ export const qk = {
   risk: ["risk-assessments"] as const,
   riskOne: (id: string) => ["risk-assessments", id] as const,
   facilities: (q: string, service: string) => ["facilities", { q, service }] as const,
+  facilityDetail: (
+    id: string | null,
+    fromLat?: number,
+    fromLng?: number,
+    travelMode?: "driving" | "walking",
+  ) => ["facility-detail", id, { fromLat, fromLng, travelMode }] as const,
   providers: (q: string) => ["providers", { q }] as const,
   referrals: ["referrals"] as const,
   notifications: ["notifications"] as const,
@@ -65,6 +77,16 @@ export const useRiskAssessment = (id: string) =>
   useQuery({ queryKey: qk.riskOne(id), queryFn: () => api.getRiskAssessment(id) });
 export const useFacilities = (q = "", service = "") =>
   useQuery({ queryKey: qk.facilities(q, service), queryFn: () => api.listFacilities({ q, service }) });
+export const useFacilityDetail = (
+  id: string | null,
+  opts?: { from_lat?: number; from_lng?: number; travel_mode?: "driving" | "walking" },
+) =>
+  useQuery({
+    queryKey: qk.facilityDetail(id, opts?.from_lat, opts?.from_lng, opts?.travel_mode),
+    queryFn: () => api.getFacilityDetail(id!, opts),
+    enabled: Boolean(id),
+    retry: false,
+  });
 export const useReferrals = () => useQuery({ queryKey: qk.referrals, queryFn: api.listReferrals });
 export const useNotifications = () => useQuery({ queryKey: qk.notifications, queryFn: api.listNotifications });
 export const useTrends = () => useQuery({ queryKey: qk.trends, queryFn: api.getTrends });
@@ -217,7 +239,7 @@ export const useConsultations = () =>
 export function useRequestConsultation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: api.requestConsultation,
+    mutationFn: (input: RequestConsultationPayload) => api.requestConsultation(input),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.consultations }),
   });
 }
@@ -367,13 +389,8 @@ export function useGrantReportAccess() {
   return useMutation({
     mutationFn: ({
       reportId,
-      grantee_name,
-      grantee_role,
-    }: {
-      reportId: string;
-      grantee_name: string;
-      grantee_role: "provider" | "community_health_worker";
-    }) => api.grantReportAccess(reportId, { grantee_name, grantee_role }),
+      ...rest
+    }: { reportId: string } & GrantReportAccessPayload) => api.grantReportAccess(reportId, rest),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.reports }),
   });
 }
@@ -508,7 +525,7 @@ export function useAdminEndAssignment() {
 export function useAdminTriggerEnvironmentIngest() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.adminTriggerEnvironmentIngest(),
+    mutationFn: (areaCode?: string) => api.adminTriggerEnvironmentIngest(areaCode),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.environment });
       qc.invalidateQueries({ queryKey: qk.adminAuditEvents });

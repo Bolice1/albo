@@ -3,9 +3,12 @@
 import { QuickJumpSearch } from "@/components/shell/quick-jump";
 import { IconButton } from "@/components/ui/primitives";
 import { useMarkAllNotificationsRead, useMarkNotificationRead, useMe, useNotifications } from "@/lib/api/hooks";
+import { auth } from "@/lib/auth/auth";
 import { relativeTime } from "@/lib/format";
+import { useQueryClient } from "@tanstack/react-query";
 import { Bell, ChevronDown, LogOut, Menu, Settings, ShieldCheck, UserRound } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 const CITIZEN_QUICK_LINKS = [
@@ -42,6 +45,8 @@ const FACILITY_QUICK_LINKS = [
 ];
 
 export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
+  const router = useRouter();
+  const qc = useQueryClient();
   const { data: me } = useMe();
   const { data: notifications } = useNotifications();
   const markRead = useMarkNotificationRead();
@@ -51,6 +56,13 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const unread = notifications?.filter((n) => !n.read_at).length ?? 0;
+
+  async function onSignOut() {
+    setMenuOpen(false);
+    await auth.signOut();
+    qc.clear();
+    router.push("/sign-in");
+  }
 
   const isFacilityWorkspace = Boolean(me?.roles.includes("facility_user") && !me?.roles.includes("citizen"));
   const isProviderWorkspace = Boolean(me?.roles.includes("provider") && !me?.roles.includes("citizen"));
@@ -172,7 +184,6 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
                 { href: "/settings", label: "Profile & account", icon: UserRound },
                 { href: "/settings/consent", label: "Consent & privacy", icon: ShieldCheck },
                 { href: "/settings/notifications", label: "Notification settings", icon: Settings },
-                { href: "/sign-in", label: "Log out", icon: LogOut },
               ].map(({ href, label, icon: Icon }) => (
                 <li key={href} role="none">
                   <Link
@@ -185,6 +196,16 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
                   </Link>
                 </li>
               ))}
+              <li role="none">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void onSignOut()}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-ink-soft hover:bg-surface-muted hover:text-ink"
+                >
+                  <LogOut className="size-4" aria-hidden /> Log out
+                </button>
+              </li>
             </ul>
           )}
         </div>

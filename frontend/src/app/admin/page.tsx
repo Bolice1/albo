@@ -1,6 +1,6 @@
 "use client";
 
-import { PageHeader, Skeleton, StateBlock } from "@/components/domain";
+import { PageHeader, Skeleton, StateBlock, StatCard } from "@/components/domain";
 import { PortalSettingsPanel } from "@/components/shell/portal-settings-panel";
 import { RoleAssistantWorkspace } from "@/components/shell/role-assistant-workspace";
 import { Albo3DCube } from "@/components/ui/albo-3d-cube";
@@ -30,12 +30,13 @@ import {
   useFeatures,
   useSetFeature,
 } from "@/lib/api/hooks";
-import type {
-  AdminOrganization,
-  AdminProviderAssignment,
-  AppRole,
-  CreatedOrganizationResult,
-  FeatureFlags,
+import {
+  RWANDA_AREA_OPTIONS,
+  type AdminOrganization,
+  type AdminProviderAssignment,
+  type AppRole,
+  type CreatedOrganizationResult,
+  type FeatureFlags,
 } from "@/lib/api/types";
 import { registerDynamicMockFacility } from "@/lib/auth/auth";
 import { cn, formatDate, relativeTime } from "@/lib/format";
@@ -126,6 +127,7 @@ function AdminDashboardView() {
   const [providerName, setProviderName] = useState("");
   const [citizenHandle, setCitizenHandle] = useState("");
   const [asgOrg, setAsgOrg] = useState("Demo Hills Health Centre");
+  const [ingestArea, setIngestArea] = useState<string>(RWANDA_AREA_OPTIONS[0].code);
 
   function onToggleStatus(accountId: string, current: string) {
     const next = current === "active" ? "suspended" : "active";
@@ -215,12 +217,12 @@ function AdminDashboardView() {
   }
 
   function onRunIngest() {
-    triggerIngest.mutate(undefined, {
+    triggerIngest.mutate(ingestArea, {
       onSuccess: (res) =>
         notify({
           tone: "success",
           title: "Environment ingest triggered",
-          description: `Updated ${res.ingested} observations across ${res.area_count} areas.`,
+          description: `Updated ${res.ingested} observations for ${ingestArea} (${res.area_count} area).`,
         }),
     });
   }
@@ -293,10 +295,21 @@ function AdminDashboardView() {
                 <Plus /> New assignment
               </Button>
             ) : tab === "governance" ? (
-              <Button size="sm" variant="secondary" disabled={triggerIngest.isPending} onClick={onRunIngest}>
-                <RefreshCw className={triggerIngest.isPending ? "animate-spin" : undefined} />
-                Run environment ingest
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="w-56">
+                  <label htmlFor="admin-ingest-area" className="sr-only">Target district for ingest</label>
+                  <Select
+                    id="admin-ingest-area"
+                    value={ingestArea}
+                    onChange={setIngestArea}
+                    options={RWANDA_AREA_OPTIONS.map((a) => ({ value: a.code, label: a.label }))}
+                  />
+                </div>
+                <Button size="sm" variant="secondary" disabled={triggerIngest.isPending} onClick={onRunIngest}>
+                  <RefreshCw className={triggerIngest.isPending ? "animate-spin" : undefined} />
+                  Run ingest
+                </Button>
+              </div>
             ) : undefined
           }
         />
@@ -304,46 +317,44 @@ function AdminDashboardView() {
 
       {tab === "overview" && (
         <>
-          <div className="relative">
-            <ScrollLine orientation="horizontal" />
-            <div className="grid divide-y divide-line py-1 sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 xl:divide-x">
-              <Reveal variant="up" className="py-4 xl:pr-6">
-                <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
-                  <ProviderIcon className="size-4" /> Accounts
-                </p>
-                <p className="mt-1.5 font-[var(--font-display)] text-3xl font-semibold text-ink">
-                  <CountUp value={accounts?.length ?? 0} />
-                </p>
-                <p className="mt-0.5 text-xs text-muted">Active user directory</p>
-              </Reveal>
-              <Reveal variant="up" delayMs={60} className="py-4 xl:px-6">
-                <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
-                  <ShieldConsentIcon className="size-4" /> Organizations
-                </p>
-                <p className="mt-1.5 font-[var(--font-display)] text-3xl font-semibold text-ink">
-                  <CountUp value={orgs?.length ?? 0} />
-                </p>
-                <p className="mt-0.5 text-xs text-muted">Verified health centers &amp; clinics</p>
-              </Reveal>
-              <Reveal variant="up" delayMs={120} className="py-4 xl:px-6">
-                <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
-                  <AdminPulseIcon className="size-4" /> Active assignments
-                </p>
-                <p className="mt-1.5 font-[var(--font-display)] text-3xl font-semibold text-ink">
-                  <CountUp value={assignments?.filter((a) => a.status === "active").length ?? 0} />
-                </p>
-                <p className="mt-0.5 text-xs text-muted">Scoped provider access</p>
-              </Reveal>
-              <Reveal variant="up" delayMs={180} className="py-4 xl:pl-6">
-                <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
-                  <ReportsIcon className="size-4" /> Audit events
-                </p>
-                <p className="mt-1.5 font-[var(--font-display)] text-3xl font-semibold text-ink">
-                  <CountUp value={auditEvents?.length ?? 0} />
-                </p>
-                <p className="mt-0.5 text-xs text-muted">Immutable redacted metadata</p>
-              </Reveal>
-            </div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Reveal variant="up">
+              <StatCard
+                icon={<ProviderIcon className="size-4" />}
+                label="Accounts"
+                value={<CountUp value={accounts?.length ?? 0} />}
+                foot="Active user directory"
+              />
+            </Reveal>
+            <Reveal variant="up" delayMs={45}>
+              <StatCard
+                icon={<ShieldConsentIcon className="size-4" />}
+                label="Organizations"
+                value={<CountUp value={orgs?.length ?? 0} />}
+                foot="Verified facilities & units"
+              />
+            </Reveal>
+            <Reveal variant="up" delayMs={90}>
+              <StatCard
+                icon={<AdminPulseIcon className="size-4" />}
+                label="Active assignments"
+                value={<CountUp value={assignments?.filter((a) => a.status === "active").length ?? 0} />}
+                foot="Scoped provider access"
+                progress={
+                  assignments?.length
+                    ? assignments.filter((a) => a.status === "active").length / assignments.length
+                    : undefined
+                }
+              />
+            </Reveal>
+            <Reveal variant="up" delayMs={135}>
+              <StatCard
+                icon={<ReportsIcon className="size-4" />}
+                label="Audit events"
+                value={<CountUp value={auditEvents?.length ?? 0} />}
+                foot="Redacted security log"
+              />
+            </Reveal>
           </div>
 
           <div className="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">

@@ -6,23 +6,24 @@ import { useEffect, useRef, useState } from "react";
 export type RevealVariant = "up" | "left" | "right" | "scale";
 
 const HIDDEN_VARIANT_CLASSES: Record<RevealVariant, string> = {
-  up: "translate-y-7 scale-[0.98] opacity-0",
-  left: "-translate-x-7 scale-[0.985] opacity-0",
-  right: "translate-x-7 scale-[0.985] opacity-0",
-  scale: "translate-y-4 scale-[0.94] opacity-0",
+  up: "translate-y-2.5 scale-[0.994] opacity-0",
+  left: "-translate-x-3 opacity-0",
+  right: "translate-x-3 opacity-0",
+  scale: "translate-y-1.5 scale-[0.975] opacity-0",
 };
 
 /**
- * Scroll-triggered entrance & transformation reveal using IntersectionObserver.
- * Animates sections smoothly as they enter the viewport and replays on scroll
- * unless `once` is set to true. Respects `prefers-reduced-motion: reduce`.
+ * Precision-first reveal using IntersectionObserver.
+ * Uses tight, calm micro-travel (`360ms`, default `once = true`) so settled
+ * cards remain rock-solid during scroll. Respects `prefers-reduced-motion: reduce`.
  */
 export function Reveal({
   children,
   className,
   delayMs = 0,
   variant = "up",
-  once = false,
+  once = true,
+  immediate = false,
   as = "div",
   style,
   ...rest
@@ -32,12 +33,17 @@ export function Reveal({
   delayMs?: number;
   variant?: RevealVariant;
   once?: boolean;
+  immediate?: boolean;
   as?: "div" | "section";
 }) {
   const ref = useRef<HTMLDivElement & HTMLElement>(null);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(immediate);
 
   useEffect(() => {
+    if (immediate) {
+      setVisible(true);
+      return;
+    }
     const el = ref.current;
     if (!el) return;
 
@@ -61,12 +67,12 @@ export function Reveal({
           }
         }
       },
-      { threshold: 0.04, rootMargin: "0px 0px -10px 0px" },
+      { threshold: 0.04, rootMargin: "0px 0px -8px 0px" },
     );
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, [once]);
+  }, [immediate, once]);
 
   const Component = as;
 
@@ -75,7 +81,7 @@ export function Reveal({
       ref={ref}
       style={{ ...style, transitionDelay: visible ? `${delayMs}ms` : "0ms" }}
       className={cn(
-        "transition-[transform,opacity] duration-700 ease-[var(--ease-snappy)] will-change-transform",
+        "transition-[transform,opacity] duration-[360ms] ease-[var(--ease-precision)] will-change-transform",
         visible ? "translate-x-0 translate-y-0 scale-100 opacity-100" : HIDDEN_VARIANT_CLASSES[variant],
         className,
       )}
@@ -87,17 +93,19 @@ export function Reveal({
 }
 
 /**
- * Scroll-triggered drawing hairline divider.
- * Draws itself across (horizontal) or downward (vertical) as it enters view,
- * with a crisp sky-blue leading sheen that settles into the subtle hairline.
+ * Precision drawing architectural hairline divider.
+ * Draws itself once upon entering the viewport (`440ms`) with a single clean
+ * sky-blue leading sheen before settling into a calm 1px hairline.
  */
 export function ScrollLine({
   orientation = "horizontal",
   delayMs = 0,
+  once = true,
   className,
 }: {
   orientation?: "horizontal" | "vertical";
   delayMs?: number;
+  once?: boolean;
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -119,7 +127,12 @@ export function ScrollLine({
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          setDrawn(entry.isIntersecting);
+          if (entry.isIntersecting) {
+            setDrawn(true);
+            if (once) observer.unobserve(entry.target);
+          } else if (!once) {
+            setDrawn(false);
+          }
         }
       },
       { threshold: 0.02 },
@@ -127,7 +140,7 @@ export function ScrollLine({
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [once]);
 
   if (orientation === "vertical") {
     return (
@@ -136,13 +149,13 @@ export function ScrollLine({
         aria-hidden
         style={{ transitionDelay: drawn ? `${delayMs}ms` : "0ms" }}
         className={cn(
-          "pointer-events-none w-px origin-top overflow-hidden bg-gradient-to-b from-sky-300/80 via-line to-sky-200/50 transition-transform duration-700 ease-[var(--ease-snappy)] will-change-transform",
+          "pointer-events-none w-px origin-top overflow-hidden bg-gradient-to-b from-sky-300/75 via-line to-sky-200/40 transition-transform duration-[440ms] ease-[var(--ease-precision)] will-change-transform",
           drawn ? "scale-y-100 opacity-100" : "scale-y-0 opacity-0",
           className,
         )}
       >
         {drawn && (
-          <span className="animate-line-glint-y block h-1/4 w-full bg-gradient-to-b from-transparent via-sky-500/85 to-transparent" />
+          <span className="animate-hairline-trace-y block h-1/4 w-full bg-gradient-to-b from-transparent via-sky-500/80 to-transparent" />
         )}
       </div>
     );
@@ -154,13 +167,13 @@ export function ScrollLine({
       aria-hidden
       style={{ transitionDelay: drawn ? `${delayMs}ms` : "0ms" }}
       className={cn(
-        "pointer-events-none h-px w-full origin-left overflow-hidden bg-gradient-to-r from-sky-300/80 via-line to-sky-200/50 transition-transform duration-700 ease-[var(--ease-snappy)] will-change-transform",
+        "pointer-events-none h-px w-full origin-left overflow-hidden bg-gradient-to-r from-sky-300/75 via-line to-sky-200/40 transition-transform duration-[440ms] ease-[var(--ease-precision)] will-change-transform",
         drawn ? "scale-x-100 opacity-100" : "scale-x-0 opacity-0",
         className,
       )}
     >
       {drawn && (
-        <span className="animate-line-glint-x block h-full w-1/4 bg-gradient-to-r from-transparent via-sky-500/85 to-transparent" />
+        <span className="animate-hairline-trace-x block h-full w-1/4 bg-gradient-to-r from-transparent via-sky-500/80 to-transparent" />
       )}
     </div>
   );

@@ -77,7 +77,9 @@ export default function ConsentPage() {
                     {record && (
                       <>
                         <dt className="text-muted">{granted ? "Allowed on" : "Withdrawn on"}</dt>
-                        <dd className="text-ink-soft">{formatDate((granted ? record.granted_at : record.withdrawn_at) ?? record.granted_at)}</dd>
+                        <dd className="text-ink-soft">
+                          {formatDate((granted ? record.granted_at : record.withdrawn_at) ?? record.granted_at ?? new Date().toISOString())}
+                        </dd>
                       </>
                     )}
                   </dl>

@@ -64,6 +64,10 @@ export function greeting(now: Date = new Date()): string {
 export function formatUseCaseLabel(code: string): string {
   const labels: Record<string, string> = {
     lifestyle_ncd_preventive: "Lifestyle & long-term conditions",
+    malaria_exposure_preventive: "Malaria & vector exposure preventive",
+    respiratory_air_quality_preventive: "Respiratory & air quality preventive",
+    water_hygiene_preventive: "Water & hygiene preventive",
+    wellbeing_checkin_screener: "Wellbeing check-in reflection",
   };
   return labels[code] ?? code.replace(/_/g, " ");
 }

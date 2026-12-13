@@ -9,6 +9,35 @@
  *
  * The client never makes trusted authorization, consent, or risk decisions.
  */
+import { getAccessToken } from "@/lib/auth/session";
+import {
+  areaLabelForCode,
+  mapAdminAccount,
+  mapAdminAuditEvent,
+  mapAdminOrganization,
+  mapAdminProviderAssignment,
+  mapAdminRuleVersion,
+  mapAssignedCitizen,
+  mapAssistantConversation,
+  mapAssistantTurn,
+  mapConsentPurpose,
+  mapConsentRecord,
+  mapConsultation,
+  mapDataExportDetail,
+  mapEnvironmentResponse,
+  mapFacility,
+  mapFacilityDetail,
+  mapHealthInput,
+  mapMeAndProfile,
+  mapNotification,
+  mapProviderFollowUp,
+  mapPublicProvider,
+  mapReferral,
+  mapReport,
+  mapRiskAssessment,
+  mapTrendsResponse,
+  mapWellbeingCheckIn,
+} from "./live-mappers";
 import { ASSISTANT_DISCLAIMER, CHECK_IN_DISCLAIMER, CONSULTATION_NOTICE, createMockDb, type MockDb } from "./mock-data";
 import { buildCrisisCard, screenCheckIn, screenMessage } from "./mock-safety";
 import type {
@@ -33,8 +62,10 @@ import type {
   AssistantTurn,
   Consultation,
   CreatedOrganizationResult,
+  DataExportDetail,
   DeviceSource,
   FacilityAreaObservation,
+  FacilityDetail,
   FacilityStaffActivityEvent,
   NewCheckIn,
   NewFacilityAreaObservation,
@@ -50,6 +81,7 @@ import type {
   RegionalIndicator,
   RegisteredProviderResult,
   ReportAccessGrant,
+  ReportDetail,
   ReportFormat,
   WellbeingCheckIn,
   DataExport,
@@ -76,9 +108,27 @@ export interface NewHealthInput {
 }
 
 export interface NewReferral {
-  facility_id: string;
+  facility_id?: string | null;
+  provider_user_id?: string | null;
+  type?: "facility_referral" | "provider_contact_request" | "appointment_request";
   reason_category: string;
   preferred_date: string | null;
+  notes_summary?: string | null;
+}
+
+export interface GrantReportAccessPayload {
+  grantee_name: string;
+  grantee_role: "provider" | "community_health_worker";
+  granted_to_user_id?: string;
+  purpose?: string;
+  expires_at?: string;
+}
+
+export interface RequestConsultationPayload {
+  purpose: string;
+  requested_for_at: string | null;
+  provider_user_id?: string;
+  organization_id?: string;
 }
 
 export interface AlboApi {
@@ -90,8 +140,12 @@ export interface AlboApi {
   listRiskAssessments(): Promise<RiskAssessment[]>;
   getRiskAssessment(id: string): Promise<RiskAssessment>;
   requestRiskAssessment(): Promise<RiskAssessment>;
-  listFacilities(query?: { q?: string; service?: string }): Promise<Facility[]>;
-  listProviders(query?: { q?: string }): Promise<PublicProvider[]>;
+  listFacilities(query?: { q?: string; service?: string; area_code?: string; facility_type?: string }): Promise<Facility[]>;
+  getFacilityDetail(
+    id: string,
+    opts?: { from_lat?: number; from_lng?: number; travel_mode?: "driving" | "walking" },
+  ): Promise<FacilityDetail>;
+  listProviders(query?: { q?: string; specialty_tag?: string; organization_id?: string }): Promise<PublicProvider[]>;
   listReferrals(): Promise<Referral[]>;
   createReferral(input: NewReferral): Promise<Referral>;
   listNotifications(): Promise<NotificationItem[]>;
@@ -99,8 +153,9 @@ export interface AlboApi {
   getTrends(): Promise<TrendSeries[]>;
   getEnvironment(): Promise<EnvironmentObservation[]>;
   listReports(): Promise<Report[]>;
+  getReport(id: string): Promise<ReportDetail>;
   requestReport(period: { start: string; end: string; format?: ReportFormat }): Promise<Report>;
-  grantReportAccess(reportId: string, input: { grantee_name: string; grantee_role: "provider" | "community_health_worker" }): Promise<ReportAccessGrant>;
+  grantReportAccess(reportId: string, input: GrantReportAccessPayload): Promise<ReportAccessGrant>;
   revokeReportAccess(reportId: string, accessId: string): Promise<void>;
   listConsentPurposes(): Promise<ConsentPurpose[]>;
   listConsents(): Promise<ConsentRecord[]>;
@@ -112,6 +167,7 @@ export interface AlboApi {
   updateNotificationPreferences(input: Partial<Omit<NotificationPreferences, "updated_at">>): Promise<NotificationPreferences>;
   markAllNotificationsRead(): Promise<void>;
   listDataExports(): Promise<DataExport[]>;
+  getDataExport(id: string): Promise<DataExportDetail>;
   requestDataExport(): Promise<DataExport>;
   requestAccountDeletion(): Promise<AccountDeletionRequest>;
   cancelAccountDeletion(requestId: string): Promise<void>;
@@ -123,7 +179,7 @@ export interface AlboApi {
   createConversation(): Promise<AssistantConversation>;
   sendAssistantMessage(conversationId: string, text: string): Promise<AssistantTurn>;
   listConsultations(): Promise<Consultation[]>;
-  requestConsultation(input: { purpose: string; requested_for_at: string | null }): Promise<Consultation>;
+  requestConsultation(input: RequestConsultationPayload): Promise<Consultation>;
   cancelConsultation(id: string): Promise<Consultation>;
   listAssignedCitizens(): Promise<AssignedCitizen[]>;
   getCitizenOverview(citizenId: string): Promise<ProviderCitizenOverview>;
@@ -171,7 +227,7 @@ export interface AlboApi {
   adminListRuleVersions(): Promise<AdminRuleVersion[]>;
   adminUpdateRuleVersionStatus(ruleId: string, status: AdminRuleVersion["status"]): Promise<AdminRuleVersion>;
   adminListAuditEvents(): Promise<AdminAuditEvent[]>;
-  adminTriggerEnvironmentIngest(): Promise<{ ingested: number; area_count: number; triggered_at: string }>;
+  adminTriggerEnvironmentIngest(areaCode?: string): Promise<{ ingested: number; area_count: number; triggered_at: string }>;
 }
 
 export const ASSISTANT_MAX_CHARS = 1000;
@@ -357,21 +413,71 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
         db.facilities.filter(
           (f) =>
             (!q || f.name.toLowerCase().includes(q) || f.services.some((s) => s.toLowerCase().includes(q))) &&
-            (!query?.service || f.services.includes(query.service)),
+            (!query?.service || f.services.includes(query.service)) &&
+            (!query?.facility_type || f.type.toLowerCase().includes(query.facility_type.replace(/_/g, " "))),
         ),
       );
+    },
+    async getFacilityDetail(id, opts) {
+      await wait();
+      const f = db.facilities.find((x) => x.id === id);
+      if (!f) throw notFound();
+      const hasCoords =
+        typeof opts?.from_lat === "number" &&
+        typeof opts?.from_lng === "number" &&
+        Number.isFinite(opts.from_lat) &&
+        Number.isFinite(opts.from_lng);
+      let directions = {
+        directions_available: false,
+        provider_name: "Albo Travel Guidance (Synthetic)",
+        distance_km: null as number | null,
+        estimated_travel_minutes: null as number | null,
+        travel_mode: (opts?.travel_mode ?? "driving") as "driving" | "walking",
+        route_summary_note:
+          "Directions require an optional departure location estimate. Use the verified address and phone contact below to confirm availability before travelling.",
+        unavailable_reason: "location_not_shared" as string | null,
+      };
+      if (hasCoords) {
+        const dLat = (f.location.lat - opts!.from_lat!) * 111.32;
+        const dLng = (f.location.lng - opts!.from_lng!) * 111.32 * Math.cos((f.location.lat * Math.PI) / 180);
+        const km = Math.max(0.4, Number(Math.hypot(dLat, dLng).toFixed(1)));
+        const speedKmh = opts?.travel_mode === "walking" ? 4.8 : 28;
+        directions = {
+          directions_available: true,
+          provider_name: "Albo Travel Guidance (Synthetic)",
+          distance_km: km,
+          estimated_travel_minutes: Math.max(2, Math.round((km / speedKmh) * 60)),
+          travel_mode: opts?.travel_mode ?? "driving",
+          route_summary_note: `Approximate ${opts?.travel_mode ?? "driving"} route to ${f.name} (${f.address}). Confirm hours and clinical availability directly before travelling.`,
+          unavailable_reason: null,
+        };
+      }
+      return clone({
+        ...f,
+        opening_hours_summary: f.opening_hours_summary ?? "Mon–Sat 07:30–18:00 · Confirm urgent coverage directly",
+        availability_caveat:
+          f.availability_caveat ??
+          "Registry details reflect the last verification check and do not guarantee real-time bed capacity or medicine stock.",
+        directions,
+      });
     },
     async listReferrals() { await wait(); return clone(db.referrals); },
     async createReferral(input) {
       await wait();
-      const facility = db.facilities.find((f) => f.id === input.facility_id);
-      if (!facility) throw notFound();
+      const facility = input.facility_id ? db.facilities.find((f) => f.id === input.facility_id) : null;
+      const provider = input.provider_user_id ? db.publicProviders.find((p) => p.id === input.provider_user_id) : null;
+      if (!facility && !provider) throw notFound();
       const row: Referral = {
         id: nextId("ref"),
-        facility_name: facility.name,
+        facility_id: facility?.id ?? null,
+        provider_user_id: provider?.id ?? input.provider_user_id ?? null,
+        facility_name: facility?.name ?? `${provider?.display_name} (${provider?.organization_name})`,
+        reason_category: input.reason_category,
+        type: input.type ?? (facility ? "facility_referral" : "provider_contact_request"),
         status: "requested",
         requested_at: new Date().toISOString(),
-        ...input,
+        preferred_date: input.preferred_date,
+        notes_summary: input.notes_summary ?? null,
       };
       db.referrals.unshift(row);
       return clone(row);
@@ -403,6 +509,43 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
       );
     },
     async listReports() { await wait(); return clone(db.reports); },
+    async getReport(id) {
+      await wait();
+      const report = db.reports.find((r) => r.id === id);
+      if (!report) throw notFound();
+      const format = report.format ?? "pdf";
+      const summaryObj = {
+        schema_version: "albo-report-v1",
+        report_id: report.id,
+        format,
+        period_start: report.period_start,
+        period_end: report.period_end,
+        non_diagnostic_disclaimer:
+          "This personal summary report presents self-reported lifestyle inputs, rule-generated preventive indicators, and consented environmental observations. It is NOT a medical diagnosis.",
+        active_inputs: db.healthInputs.filter((i) => i.status === "active"),
+        latest_assessments: db.riskAssessments.slice(0, 3),
+      };
+      const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
+      const artifactContent =
+        format === "html"
+          ? `<!doctype html><html><body><h1>Albo Personal Summary (${report.period_start} – ${report.period_end})</h1><p>${summaryObj.non_diagnostic_disclaimer}</p><pre>${JSON.stringify(summaryObj, null, 2)}</pre></body></html>`
+          : JSON.stringify(summaryObj, null, 2);
+      return clone({
+        ...report,
+        included_categories: report.included_categories ?? ["health_inputs", "risk_assessments"],
+        non_diagnostic_disclaimer: summaryObj.non_diagnostic_disclaimer,
+        download:
+          report.status === "ready"
+            ? {
+                url: `data:${format === "html" ? "text/html" : "application/json"};charset=utf-8,${encodeURIComponent(artifactContent)}`,
+                expires_in_seconds: 300,
+                expires_at: expiresAt,
+                format,
+              }
+            : null,
+        artifact_content: artifactContent,
+      });
+    },
     async requestReport(period) {
       await wait();
       if (!hasConsent("report_generation")) throw forbidden("report_generation");
@@ -430,8 +573,10 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
         id: nextId("racc"),
         grantee_name: name,
         grantee_role: input.grantee_role,
+        granted_to_user_id: input.granted_to_user_id,
+        purpose: input.purpose ?? "Preventive care review",
         granted_at: new Date(now).toISOString(),
-        expires_at: new Date(now + 7 * 86_400_000).toISOString(),
+        expires_at: input.expires_at ?? new Date(now + 7 * 86_400_000).toISOString(),
       };
       report.shared_with = [grant, ...(report.shared_with ?? [])];
       return clone(grant);
@@ -473,6 +618,27 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
       if (input.display_name !== undefined && (!name || name.length > 80)) {
         throw new ApiRequestError("VALIDATION_ERROR", "Enter a display name of 1–80 characters.", 422);
       }
+      if (input.birth_year !== undefined && input.birth_year !== null) {
+        const currentYear = new Date().getFullYear();
+        if (!Number.isInteger(input.birth_year) || input.birth_year < 1900 || currentYear - input.birth_year < 18) {
+          throw new ApiRequestError("VALIDATION_ERROR", "Enter a valid adult birth year (18+).", 422);
+        }
+        db.me.birth_year = input.birth_year;
+      } else if (input.birth_year === null) {
+        db.me.birth_year = null;
+      }
+      if (input.administrative_area_code !== undefined) {
+        db.me.administrative_area_code = input.administrative_area_code;
+      }
+      if (input.preferred_language) {
+        db.me.preferred_language = input.preferred_language;
+      }
+      if (input.timezone) {
+        db.me.timezone = input.timezone;
+      }
+      if (input.mark_onboarding_completed) {
+        db.me.onboarding_completed_at ??= new Date().toISOString();
+      }
       if (name) {
         db.me.display_name = name;
         db.me.handle = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || db.me.handle;
@@ -503,6 +669,29 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
       db.notifications.forEach((n) => (n.read_at ??= now));
     },
     async listDataExports() { await wait(); return clone(db.dataExports); },
+    async getDataExport(id) {
+      await wait();
+      const exp = db.dataExports.find((e) => e.id === id);
+      if (!exp) throw notFound();
+      const summary = {
+        schema_version: "v1",
+        generated_at: new Date().toISOString(),
+        account: db.me,
+        consents: db.consents,
+        health_inputs: db.healthInputs,
+        risk_assessments: db.riskAssessments,
+        referrals: db.referrals,
+        consultations: db.consultations,
+      };
+      return clone({
+        ...exp,
+        download_url:
+          exp.status === "ready"
+            ? `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(summary, null, 2))}`
+            : null,
+        summary,
+      });
+    },
     async requestDataExport() {
       await wait();
       if (db.dataExports.some((e) => e.status === "requested")) {
@@ -619,10 +808,15 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
       await wait();
       if (!db.features.consultations) throw gated("Consultations");
       if (!input.purpose.trim()) throw new ApiRequestError("VALIDATION_ERROR", "Choose a reason for the consultation.", 422);
+      const picked = input.provider_user_id
+        ? db.publicProviders.find((p) => p.id === input.provider_user_id || p.user_account_id === input.provider_user_id)
+        : null;
       const row: Consultation = {
         id: nextId("cns_req"),
-        provider_name: "Assigned provider (pending)",
-        organization_name: "Demo Hills Health Centre",
+        provider_user_id: picked?.user_account_id ?? picked?.id ?? input.provider_user_id,
+        provider_name: picked?.display_name ?? "Assigned provider (pending)",
+        organization_id: input.organization_id ?? picked?.organization_id ?? null,
+        organization_name: picked?.organization_name ?? "Demo Hills Health Centre",
         status: "requested",
         purpose: input.purpose,
         requested_for_at: input.requested_for_at,
@@ -1416,68 +1610,550 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
 
 /* ---------------------------------- live ---------------------------------- */
 
-function createLiveApi(baseUrl: string): AlboApi {
-  async function request<T>(path: string, init?: RequestInit): Promise<T> {
-    const res = await fetch(`${baseUrl}/api/v1${path}`, {
+function makeRequestId(): string {
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return globalThis.crypto.randomUUID();
+  }
+  return `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function makeIdempotencyKey(scope: string): string {
+  return `idem_${scope}_${makeRequestId()}`;
+}
+
+function asArray<T>(raw: unknown): T[] {
+  if (Array.isArray(raw)) return raw as T[];
+  if (raw && typeof raw === "object" && Array.isArray((raw as { items?: unknown }).items)) {
+    return (raw as { items: T[] }).items;
+  }
+  return [];
+}
+
+function parseBoolEnv(v: string | undefined, fallback = false): boolean {
+  if (v === "true") return true;
+  if (v === "false") return false;
+  return fallback;
+}
+
+export function createLiveApi(baseUrl: string): AlboApi {
+  const cleanBase = baseUrl.replace(/\/$/, "");
+
+  async function request<T>(
+    path: string,
+    init?: RequestInit & { idempotencyScope?: string },
+  ): Promise<T> {
+    const token = getAccessToken();
+    const extraHeaders: Record<string, string> = {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-Request-Id": makeRequestId(),
+    };
+    if (token) {
+      extraHeaders.Authorization = `Bearer ${token}`;
+    }
+    if (init?.idempotencyScope) {
+      extraHeaders["Idempotency-Key"] = makeIdempotencyKey(init.idempotencyScope);
+    }
+
+    const res = await fetch(`${cleanBase}/api/v1${path}`, {
       ...init,
-      headers: { Accept: "application/json", "Content-Type": "application/json", ...init?.headers },
-      credentials: "include",
+      headers: { ...extraHeaders, ...init?.headers },
     });
     const body = await res.json().catch(() => null);
     if (!res.ok) {
       const err = body?.error;
-      throw new ApiRequestError(err?.code ?? "INTERNAL_ERROR", err?.message ?? "Something went wrong.", res.status, err?.request_id);
+      throw new ApiRequestError(
+        err?.code ?? "INTERNAL_ERROR",
+        err?.message ?? "Something went wrong.",
+        res.status,
+        err?.request_id,
+      );
     }
     return body?.data as T;
   }
+
   const notYet = (name: string) => () =>
     Promise.reject(new ApiRequestError("NOT_INTEGRATED", `${name} is not integrated yet.`, 501));
 
-  // Routes below follow API_DOCUMENTATION.md; reconcile during integration (plan §6).
   return {
-    getMe: () => request("/me"),
-    getFeatures: notYet("Feature flags"),
-    listHealthInputs: (o) => request(`/me/health-inputs${o?.includeHistory ? "?include_history=true" : ""}`),
-    createHealthInput: (i) => request("/me/health-inputs", { method: "POST", body: JSON.stringify(i) }),
-    correctHealthInput: (id, i) => request(`/me/health-inputs/${id}`, { method: "PATCH", body: JSON.stringify(i) }),
-    listRiskAssessments: () => request("/me/risk-assessments"),
-    getRiskAssessment: (id) => request(`/me/risk-assessments/${id}`),
-    requestRiskAssessment: () =>
-      request("/me/risk-assessments", { method: "POST", body: JSON.stringify({ use_case: "lifestyle_ncd_preventive" }) }),
-    listFacilities: (q) => request(`/facilities?${new URLSearchParams(q as Record<string, string>)}`),
-    listProviders: (q) => request(`/providers?${new URLSearchParams(q as Record<string, string>)}`),
-    listReferrals: () => request("/referrals"),
-    createReferral: (i) => request("/referrals", { method: "POST", body: JSON.stringify(i) }),
-    listNotifications: () => request("/me/notifications"),
-    markNotificationRead: (id) => request(`/me/notifications/${id}/read`, { method: "POST" }),
-    getTrends: () => request("/me/trends"),
-    getEnvironment: () => request("/environment/observations"),
-    listReports: () => request("/me/reports"),
-    requestReport: (p) => request("/me/reports", { method: "POST", body: JSON.stringify(p) }),
-    grantReportAccess: (id, input) => request(`/me/reports/${id}/access`, { method: "POST", body: JSON.stringify(input) }),
-    revokeReportAccess: (id, accessId) => request(`/me/reports/${id}/access/${accessId}`, { method: "DELETE" }),
-    listConsentPurposes: () => request("/me/consent-purposes"),
-    listConsents: () => request("/me/consents"),
-    grantConsent: (code, version) => request("/me/consents", { method: "POST", body: JSON.stringify({ code, version }) }),
-    withdrawConsent: (id) => request(`/me/consents/${id}/withdraw`, { method: "POST" }),
-    listActivity: notYet("Activity feed"),
-    updateProfile: (i) => request("/me/profile", { method: "PATCH", body: JSON.stringify(i) }),
-    getNotificationPreferences: () => request("/me/notification-preferences"),
-    markAllNotificationsRead: notYet("Mark all notifications read"),
+    async getMe() {
+      const [meRaw, profileRaw] = await Promise.all([
+        request<Record<string, unknown>>("/me"),
+        request<Record<string, unknown>>("/me/profile").catch(() => null),
+      ]);
+      return mapMeAndProfile(meRaw, profileRaw);
+    },
+
+    async getFeatures() {
+      return {
+        checkins: parseBoolEnv(process.env.NEXT_PUBLIC_FEATURE_CHECKINS_ENABLED, false),
+        assistant: parseBoolEnv(process.env.NEXT_PUBLIC_FEATURE_ASSISTANT_ENABLED, false),
+        provider_portal: parseBoolEnv(process.env.NEXT_PUBLIC_FEATURE_PROVIDER_PORTAL_ENABLED, false),
+        consultations: parseBoolEnv(process.env.NEXT_PUBLIC_FEATURE_PROVIDER_PORTAL_ENABLED, false),
+        later_previews: parseBoolEnv(process.env.NEXT_PUBLIC_FEATURE_REGIONAL_ADVISORIES_ENABLED, false),
+      };
+    },
+
+    async listHealthInputs(o) {
+      const rows = asArray<Record<string, unknown>>(
+        await request(`/me/health-inputs${o?.includeHistory ? "?status=all" : ""}`),
+      );
+      return rows.map(mapHealthInput);
+    },
+
+    async createHealthInput(i) {
+      const payload =
+        typeof i.value === "number"
+          ? { field_code: i.field_code, numeric_value: i.value, unit: i.unit, observed_at: i.observed_at }
+          : { field_code: i.field_code, text_value: String(i.value), unit: i.unit, observed_at: i.observed_at };
+      const raw = await request<Record<string, unknown>>("/me/health-inputs", {
+        method: "POST",
+        idempotencyScope: "health_input.create",
+        body: JSON.stringify(payload),
+      });
+      return mapHealthInput(raw);
+    },
+
+    async correctHealthInput(id, i) {
+      const payload =
+        typeof i.value === "number"
+          ? { field_code: i.field_code, numeric_value: i.value, unit: i.unit, observed_at: i.observed_at }
+          : { field_code: i.field_code, text_value: String(i.value), unit: i.unit, observed_at: i.observed_at };
+      const raw = await request<Record<string, unknown>>(`/me/health-inputs/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      });
+      return mapHealthInput(raw);
+    },
+
+    async listRiskAssessments() {
+      const rows = asArray<Record<string, unknown>>(await request("/me/risk-assessments"));
+      return rows.map(mapRiskAssessment);
+    },
+
+    async getRiskAssessment(id) {
+      const raw = await request<Record<string, unknown>>(`/me/risk-assessments/${id}`);
+      return mapRiskAssessment(raw);
+    },
+
+    async requestRiskAssessment() {
+      const raw = await request<Record<string, unknown>>("/me/risk-assessments", {
+        method: "POST",
+        idempotencyScope: "risk_assessment.calculate",
+        body: JSON.stringify({ use_case_code: "lifestyle_ncd_preventive" }),
+      });
+      return mapRiskAssessment(raw);
+    },
+
+    async listFacilities(q) {
+      const sp = new URLSearchParams();
+      if (q?.area_code) sp.set("area_code", q.area_code);
+      if (q?.facility_type) sp.set("facility_type", q.facility_type);
+      if (q?.service && /^[a-z0-9_]+$/i.test(q.service)) sp.set("service_code", q.service);
+      const qs = sp.toString();
+      const rows = asArray<Record<string, unknown>>(await request(`/facilities${qs ? `?${qs}` : ""}`)).map(mapFacility);
+      const needle = q?.q?.trim().toLowerCase();
+      return rows.filter(
+        (f) =>
+          (!needle ||
+            f.name.toLowerCase().includes(needle) ||
+            f.address.toLowerCase().includes(needle) ||
+            f.services.some((s) => s.toLowerCase().includes(needle))) &&
+          (!q?.service || f.services.some((s) => s.toLowerCase().includes(q.service!.toLowerCase()))),
+      );
+    },
+
+    async getFacilityDetail(id, opts) {
+      const sp = new URLSearchParams();
+      if (typeof opts?.from_lat === "number" && typeof opts?.from_lng === "number") {
+        sp.set("from_lat", String(opts.from_lat));
+        sp.set("from_lng", String(opts.from_lng));
+      }
+      if (opts?.travel_mode) sp.set("travel_mode", opts.travel_mode);
+      const qs = sp.toString();
+      const raw = await request<Record<string, unknown>>(`/facilities/${id}${qs ? `?${qs}` : ""}`);
+      return mapFacilityDetail(raw);
+    },
+
+    async listProviders(q) {
+      const sp = new URLSearchParams();
+      if (q?.specialty_tag && /^[a-z0-9_-]+$/i.test(q.specialty_tag)) sp.set("specialty_tag", q.specialty_tag);
+      if (q?.organization_id) sp.set("organization_id", q.organization_id);
+      const qs = sp.toString();
+      const rows = asArray<Record<string, unknown>>(await request(`/providers${qs ? `?${qs}` : ""}`)).map(
+        mapPublicProvider,
+      );
+      const needle = q?.q?.trim().toLowerCase();
+      return needle
+        ? rows.filter(
+            (p) =>
+              p.display_name.toLowerCase().includes(needle) ||
+              p.specialty.toLowerCase().includes(needle) ||
+              p.organization_name.toLowerCase().includes(needle),
+          )
+        : rows;
+    },
+
+    async listReferrals() {
+      const [refRows, facRows] = await Promise.all([
+        request("/referrals"),
+        request("/facilities").catch(() => []),
+      ]);
+      const facNames = new Map(asArray<Record<string, unknown>>(facRows).map((f) => [String(f.id), String(f.name)]));
+      return asArray<Record<string, unknown>>(refRows).map((r) => mapReferral(r, facNames));
+    },
+
+    async createReferral(i) {
+      const payload: Record<string, unknown> = {
+        type: i.type ?? (i.facility_id ? "facility_referral" : "provider_contact_request"),
+        purpose: i.reason_category,
+      };
+      if (i.facility_id) payload.facility_id = i.facility_id;
+      if (i.provider_user_id) payload.provider_user_id = i.provider_user_id;
+      if (i.preferred_date) payload.scheduled_at = new Date(i.preferred_date).toISOString();
+      if (i.notes_summary) payload.notes_summary = i.notes_summary;
+
+      const raw = await request<Record<string, unknown>>("/referrals", {
+        method: "POST",
+        idempotencyScope: "referral.create",
+        body: JSON.stringify(payload),
+      });
+      return mapReferral(raw);
+    },
+
+    async listNotifications() {
+      const rows = asArray<Record<string, unknown>>(await request("/me/notifications"));
+      return rows.map(mapNotification);
+    },
+
+    async markNotificationRead(id) {
+      await request(`/me/notifications/${id}/read`, { method: "POST", body: "{}" });
+    },
+
+    async markAllNotificationsRead() {
+      const list = await this.listNotifications();
+      const unread = list.filter((n) => !n.read_at);
+      await Promise.allSettled(unread.map((n) => this.markNotificationRead(n.id)));
+    },
+
+    async getTrends() {
+      const raw = await request("/me/trends");
+      return mapTrendsResponse(raw);
+    },
+
+    async getEnvironment() {
+      const raw = await request("/environment/observations");
+      return mapEnvironmentResponse(raw);
+    },
+
+    async listReports() {
+      const rows = asArray<Record<string, unknown>>(await request("/me/reports"));
+      return rows.map(mapReport);
+    },
+
+    async getReport(id) {
+      const raw = await request<Record<string, unknown>>(`/me/reports/${id}`);
+      return mapReport(raw);
+    },
+
+    async requestReport(p) {
+      const raw = await request<Record<string, unknown>>("/me/reports", {
+        method: "POST",
+        idempotencyScope: "report.request",
+        body: JSON.stringify({
+          period_start: new Date(p.start).toISOString(),
+          period_end: new Date(p.end).toISOString(),
+          format: p.format ?? "pdf",
+        }),
+      });
+      return mapReport(raw);
+    },
+
+    async grantReportAccess(id, input) {
+      const grantedTo = input.granted_to_user_id;
+      if (!grantedTo) {
+        throw new ApiRequestError(
+          "VALIDATION_ERROR",
+          "Select a verified provider account to grant temporary report access.",
+          422,
+        );
+      }
+      const expiresAt = input.expires_at ?? new Date(Date.now() + 7 * 86_400_000).toISOString();
+      const raw = await request<Record<string, unknown>>(`/me/reports/${id}/access`, {
+        method: "POST",
+        idempotencyScope: "report.share_grant",
+        body: JSON.stringify({
+          granted_to_user_id: grantedTo,
+          purpose: input.purpose ?? `Preventive summary shared with ${input.grantee_name}`,
+          expires_at: expiresAt,
+        }),
+      });
+      return {
+        id: String(raw.id),
+        grantee_name: input.grantee_name,
+        grantee_role: input.grantee_role,
+        granted_to_user_id: String(raw.granted_to_user_id ?? grantedTo),
+        purpose: String(raw.purpose ?? input.purpose ?? "Preventive care review"),
+        granted_at: String(raw.created_at ?? new Date().toISOString()),
+        expires_at: String(raw.expires_at ?? expiresAt),
+      };
+    },
+
+    async revokeReportAccess(id, accessId) {
+      await request(`/me/reports/${id}/access/${accessId}`, { method: "DELETE" });
+    },
+
+    async listConsentPurposes() {
+      const rows = asArray<Record<string, unknown>>(await request("/me/consent-purposes"));
+      return rows.map(mapConsentPurpose);
+    },
+
+    async listConsents() {
+      const rows = asArray<Record<string, unknown>>(await request("/me/consents"));
+      return rows.map(mapConsentRecord);
+    },
+
+    async grantConsent(code, version) {
+      const raw = await request<Record<string, unknown>>("/me/consents", {
+        method: "POST",
+        idempotencyScope: "consent.grant",
+        body: JSON.stringify({ purpose_code: code, version }),
+      });
+      return mapConsentRecord(raw);
+    },
+
+    async withdrawConsent(id) {
+      const raw = await request<Record<string, unknown>>(`/me/consents/${id}/withdraw`, {
+        method: "POST",
+        body: "{}",
+      });
+      return mapConsentRecord(raw);
+    },
+
+    async listActivity() {
+      const [inputsRes, riskRes, consentsRes, notifRes] = await Promise.allSettled([
+        this.listHealthInputs({ includeHistory: false }),
+        this.listRiskAssessments(),
+        this.listConsents(),
+        this.listNotifications(),
+      ]);
+      const items: ActivityEvent[] = [];
+      if (inputsRes.status === "fulfilled") {
+        for (const h of inputsRes.value.slice(0, 6)) {
+          items.push({
+            id: `act_hi_${h.id}`,
+            kind: "health_input",
+            label: `Updated ${h.field_code.replace(/_/g, " ")}`,
+            detail: `${h.value}${h.unit ? ` ${h.unit}` : ""}`,
+            at: h.observed_at,
+            outcome: "done",
+          });
+        }
+      }
+      if (riskRes.status === "fulfilled") {
+        for (const r of riskRes.value.slice(0, 6)) {
+          items.push({
+            id: `act_ra_${r.id}`,
+            kind: "risk_assessment",
+            label: "Calculated preventive indicator",
+            detail: r.status === "complete" && r.level ? `${r.level} (${r.rule_model_version})` : r.status,
+            at: r.calculated_at,
+            outcome: r.status === "complete" ? "done" : "limited",
+          });
+        }
+      }
+      if (consentsRes.status === "fulfilled") {
+        for (const c of consentsRes.value.slice(0, 4)) {
+          const ts = c.withdrawn_at ?? c.granted_at;
+          if (ts) {
+            items.push({
+              id: `act_cn_${c.id}`,
+              kind: "notification",
+              label: c.status === "granted" ? `Granted ${c.purpose_code}` : `Withdrew ${c.purpose_code}`,
+              detail: `Version ${c.version}`,
+              at: ts,
+              outcome: "done",
+            });
+          }
+        }
+      }
+      if (notifRes.status === "fulfilled") {
+        for (const n of notifRes.value.slice(0, 4)) {
+          items.push({
+            id: `act_nt_${n.id}`,
+            kind: "notification",
+            label: n.title,
+            detail: n.body,
+            at: n.created_at,
+            outcome: n.read_at ? "done" : "pending",
+          });
+        }
+      }
+      return items.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 12);
+    },
+
+    async updateProfile(i) {
+      await request("/me/profile", { method: "PATCH", body: JSON.stringify(i) });
+      return this.getMe();
+    },
+
+    async getNotificationPreferences() {
+      return request("/me/notification-preferences");
+    },
+
+    async updateNotificationPreferences(i) {
+      return request("/me/notification-preferences", { method: "PATCH", body: JSON.stringify(i) });
+    },
+
     setFeature: notYet("Feature toggles"),
-    listCheckIns: () => request("/me/check-ins"),
-    createCheckIn: (i) =>
-      request("/me/check-ins", { method: "POST", body: JSON.stringify({ questionnaire_version: "wellbeing-v1", ...i }) }),
-    listConversations: () => request("/assistant/conversations"),
-    createConversation: () => request("/assistant/conversations", { method: "POST", body: "{}" }),
-    sendAssistantMessage: (id, text) =>
-      request(`/assistant/conversations/${id}/messages`, { method: "POST", body: JSON.stringify({ message: text }) }),
-    listConsultations: () => request("/consultations"),
-    requestConsultation: (i) => request("/consultations", { method: "POST", body: JSON.stringify(i) }),
-    cancelConsultation: (id) => request(`/consultations/${id}`, { method: "PATCH", body: JSON.stringify({ status: "cancelled" }) }),
-    listAssignedCitizens: () => request("/provider/assigned-citizens"),
-    getCitizenOverview: (id) => request(`/provider/citizens/${id}/overview`),
-    createFollowUp: (id, i) => request(`/provider/citizens/${id}/follow-ups`, { method: "POST", body: JSON.stringify(i) }),
+
+    async listCheckIns() {
+      const rows = asArray<Record<string, unknown>>(await request("/me/check-ins"));
+      return rows.map(mapWellbeingCheckIn);
+    },
+
+    async createCheckIn(i) {
+      const raw = await request<Record<string, unknown>>("/me/check-ins", {
+        method: "POST",
+        idempotencyScope: "checkin.create",
+        body: JSON.stringify({ questionnaire_version: "wellbeing-v1", ...i }),
+      });
+      return mapWellbeingCheckIn(raw);
+    },
+
+    async listConversations() {
+      const rows = asArray<Record<string, unknown>>(await request("/assistant/conversations"));
+      return rows.map(mapAssistantConversation);
+    },
+
+    async createConversation() {
+      const raw = await request<Record<string, unknown>>("/assistant/conversations", {
+        method: "POST",
+        idempotencyScope: "assistant.conversation.create",
+        body: "{}",
+      });
+      return mapAssistantConversation(raw);
+    },
+
+    async sendAssistantMessage(id, text) {
+      const raw = await request<Record<string, unknown>>(`/assistant/conversations/${id}/messages`, {
+        method: "POST",
+        idempotencyScope: "assistant.message.send",
+        body: JSON.stringify({ message: text }),
+      });
+      return mapAssistantTurn(raw);
+    },
+
+    async listConsultations() {
+      const [rows, provRows] = await Promise.all([
+        request("/consultations"),
+        request("/providers").catch(() => []),
+      ]);
+      const provLookup = new Map(
+        asArray<Record<string, unknown>>(provRows).map((p) => [
+          String(p.user_account_id ?? p.id),
+          { name: String(p.display_name ?? "Assigned provider"), org: String(p.organization_name ?? "Approved org") },
+        ]),
+      );
+      return asArray<Record<string, unknown>>(rows).map((c) => mapConsultation(c, provLookup));
+    },
+
+    async requestConsultation(i) {
+      const payload: Record<string, unknown> = { purpose: i.purpose };
+      if (i.provider_user_id) payload.provider_user_id = i.provider_user_id;
+      if (i.organization_id) payload.organization_id = i.organization_id;
+      if (i.requested_for_at) payload.requested_for_at = new Date(i.requested_for_at).toISOString();
+
+      const raw = await request<Record<string, unknown>>("/consultations", {
+        method: "POST",
+        idempotencyScope: "consultation.create",
+        body: JSON.stringify(payload),
+      });
+      return mapConsultation(raw);
+    },
+
+    async cancelConsultation(id) {
+      const raw = await request<Record<string, unknown>>(`/consultations/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "cancelled" }),
+      });
+      return mapConsultation(raw);
+    },
+
+    async listAssignedCitizens() {
+      const rows = asArray<Record<string, unknown>>(await request("/provider/patients"));
+      return rows.map(mapAssignedCitizen);
+    },
+
+    async getCitizenOverview(id) {
+      const overview = await request<Record<string, unknown>>(`/provider/patients/${id}/overview`);
+      const scopes = mapAssignedCitizen({
+        ...overview,
+        organization_name: "Assigned organization",
+      }).allowed_scopes;
+      const scopeSet = new Set(scopes);
+
+      const [hiRes, raRes, fuRes] = await Promise.allSettled([
+        scopeSet.has("health_inputs") ? request(`/provider/patients/${id}/health-inputs`) : Promise.resolve([]),
+        scopeSet.has("risk_assessments") ? request(`/provider/patients/${id}/risk-assessments`) : Promise.resolve([]),
+        scopeSet.has("follow_ups") ? request(`/provider/patients/${id}/follow-ups`) : Promise.resolve([]),
+      ]);
+
+      const profile = (overview.profile ?? {}) as Record<string, unknown>;
+      const latestRa = overview.latest_risk_assessment as Record<string, unknown> | null;
+      const citizen: AssignedCitizen = {
+        assignment_id: String(overview.assignment_id),
+        citizen_user_id: String(overview.citizen_user_id),
+        display_name: String(profile.display_name || "Assigned citizen"),
+        administrative_area: areaLabelForCode(
+          typeof profile.administrative_area_code === "string" ? profile.administrative_area_code : null,
+        ),
+        organization_name: "Assigned organization",
+        allowed_scopes: scopes,
+        starts_at: new Date().toISOString(),
+        ends_at: null,
+        latest_level: (latestRa?.level as RiskAssessment["level"] | null | undefined) ?? null,
+        latest_status: (latestRa?.status as RiskAssessment["status"] | null | undefined) ?? null,
+      };
+
+      return {
+        citizen,
+        birth_year: typeof profile.birth_year === "number" ? profile.birth_year : null,
+        health_inputs:
+          hiRes.status === "fulfilled"
+            ? asArray<Record<string, unknown>>(hiRes.value).map((h) => ({
+                ...mapHealthInput(h),
+                provenance_note: String(h.provenance_note ?? "Self-reported by the citizen"),
+              }))
+            : [],
+        risk_assessments:
+          raRes.status === "fulfilled"
+            ? asArray<Record<string, unknown>>(raRes.value).map(mapRiskAssessment)
+            : [],
+        follow_ups:
+          fuRes.status === "fulfilled"
+            ? asArray<Record<string, unknown>>(fuRes.value).map(mapProviderFollowUp)
+            : [],
+        provider_observations: [],
+      };
+    },
+
+    async createFollowUp(id, i) {
+      const payload: Record<string, unknown> = {
+        action_type: i.action_type,
+        structured_notes: { note: i.note },
+      };
+      if (i.referenced_assessment_id) payload.referenced_assessment_id = i.referenced_assessment_id;
+      if (i.recommended_follow_up_at) payload.recommended_follow_up_at = new Date(i.recommended_follow_up_at).toISOString();
+
+      const raw = await request<Record<string, unknown>>(`/provider/patients/${id}/follow-ups`, {
+        method: "POST",
+        idempotencyScope: "provider.followup",
+        body: JSON.stringify(payload),
+      });
+      return mapProviderFollowUp(raw);
+    },
+
     createProviderObservation: (id, i) =>
       request(`/provider/patients/${id}/observations`, { method: "POST", body: JSON.stringify(i) }),
     listFacilityAreaObservations: notYet("Facility area observations"),
@@ -1488,52 +2164,151 @@ function createLiveApi(baseUrl: string): AlboApi {
     listOrganizationProviders: () => request("/facility/providers"),
     registerOrganizationProvider: (i) =>
       request("/facility/providers", { method: "POST", body: JSON.stringify(i) }),
-    toggleOrganizationProviderStatus: (id) =>
-      request(`/facility/providers/${id}`, { method: "PATCH" }),
+    toggleOrganizationProviderStatus: (id) => request(`/facility/providers/${id}`, { method: "PATCH" }),
     listFacilityStaffActivity: () => request("/facility/activity"),
     listCitizenProviderConfirmations: () => request("/me/provider-confirmations"),
     respondCitizenProviderConfirmation: (id, decision) =>
       request(`/me/provider-confirmations/${id}`, { method: "POST", body: JSON.stringify({ decision }) }),
     getFacilityCheckInCode: () => request("/facility/checkin-code"),
     lookupClinicByCode: (code) => request(`/clinics/by-code/${encodeURIComponent(code)}`),
-    connectCitizenToClinicProvider: (i) =>
-      request("/me/clinic-connect", { method: "POST", body: JSON.stringify(i) }),
+    connectCitizenToClinicProvider: (i) => request("/me/clinic-connect", { method: "POST", body: JSON.stringify(i) }),
     listAreaAdvisories: () => request("/regional/advisories"),
     checkAreaEntryAdvisory: (areaCode) =>
       request("/me/area-check", { method: "POST", body: JSON.stringify({ area_code: areaCode }) }),
     listDeviceSources: notYet("Device connections"),
     listRegionalIndicators: notYet("Regional health map"),
-    listDataExports: () => request("/me/data-exports"),
-    requestDataExport: () => request("/me/data-exports", { method: "POST" }),
+
+    async listDataExports() {
+      const rows = asArray<Record<string, unknown>>(await request("/me/data-exports"));
+      return rows.map(mapDataExportDetail);
+    },
+
+    async getDataExport(id) {
+      const raw = await request<Record<string, unknown>>(`/me/data-exports/${id}`);
+      return mapDataExportDetail(raw);
+    },
+
+    async requestDataExport() {
+      const raw = await request<Record<string, unknown>>("/me/data-exports", {
+        method: "POST",
+        idempotencyScope: "me.data_export",
+        body: "{}",
+      });
+      return mapDataExportDetail(raw);
+    },
+
     requestAccountDeletion: () =>
-      request("/me/deletion-requests", { method: "POST", body: JSON.stringify({ confirm: true }) }),
-    cancelAccountDeletion: (id) =>
-      request(`/me/deletion-requests/${id}/cancel`, { method: "POST" }),
-    updateNotificationPreferences: (i) =>
-      request("/me/notification-preferences", { method: "PATCH", body: JSON.stringify(i) }),
-    adminListAccounts: () => request("/admin/accounts"),
-    adminUpdateAccountStatus: (id, status) =>
-      request(`/admin/accounts/${id}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
-    adminAssignRole: (id, roleCode) =>
-      request(`/admin/accounts/${id}/roles`, { method: "POST", body: JSON.stringify({ role_code: roleCode }) }),
-    adminRevokeRole: (id, roleCode) =>
-      request(`/admin/accounts/${id}/roles/${roleCode}`, { method: "DELETE" }),
-    adminListOrganizations: () => request("/admin/organizations"),
-    adminCreateOrganization: (i) =>
-      request("/admin/organizations", { method: "POST", body: JSON.stringify(i) }),
-    adminToggleOrganizationStatus: (id) =>
-      request(`/admin/organizations/${id}/status`, { method: "PATCH" }),
-    adminListAssignments: notYet("Admin assignments listing"),
-    adminCreateAssignment: (i) =>
-      request("/admin/provider-assignments", { method: "POST", body: JSON.stringify(i) }),
-    adminEndAssignment: (id) =>
-      request(`/admin/provider-assignments/${id}`, { method: "PATCH", body: JSON.stringify({ status: "ended" }) }),
-    adminListRuleVersions: () => request("/admin/rule-versions"),
-    adminUpdateRuleVersionStatus: (id, status) =>
-      request(`/admin/rule-versions/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
-    adminListAuditEvents: () => request("/admin/audit-events"),
-    adminTriggerEnvironmentIngest: () =>
-      request("/admin/environment/ingest", { method: "POST" }),
+      request("/me/deletion-requests", {
+        method: "POST",
+        idempotencyScope: "me.account_deletion",
+        body: JSON.stringify({ confirm: true }),
+      }),
+
+    async cancelAccountDeletion(id) {
+      await request(`/me/deletion-requests/${id}/cancel`, { method: "POST", body: "{}" });
+    },
+
+    async adminListAccounts() {
+      const rows = asArray<Record<string, unknown>>(await request("/admin/accounts"));
+      return rows.map(mapAdminAccount);
+    },
+
+    async adminUpdateAccountStatus(id, status) {
+      const raw = await request<Record<string, unknown>>(`/admin/accounts/${id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      return mapAdminAccount(raw);
+    },
+
+    async adminAssignRole(id, roleCode) {
+      const raw = await request<Record<string, unknown>>(`/admin/accounts/${id}/roles`, {
+        method: "POST",
+        body: JSON.stringify({ role_code: roleCode }),
+      });
+      return mapAdminAccount(raw);
+    },
+
+    async adminRevokeRole(id, roleCode) {
+      const raw = await request<Record<string, unknown>>(`/admin/accounts/${id}/roles/${roleCode}`, {
+        method: "DELETE",
+      });
+      return mapAdminAccount(raw);
+    },
+
+    async adminListOrganizations() {
+      const rows = asArray<Record<string, unknown>>(await request("/admin/organizations"));
+      return rows.map(mapAdminOrganization);
+    },
+
+    async adminCreateOrganization(i) {
+      const raw = await request<Record<string, unknown>>("/admin/organizations", {
+        method: "POST",
+        body: JSON.stringify({
+          name: i.name,
+          organization_type: i.type,
+        }),
+      });
+      const org = mapAdminOrganization(raw);
+      return {
+        organization: { ...org, administrative_area: i.administrative_area },
+        official_email: i.official_email ?? "issued-via-idp@albo.invalid",
+        temporary_password: "Managed via Identity Provider",
+        invite_code: `ORG-${org.id.slice(0, 8).toUpperCase()}`,
+        expires_at: new Date(Date.now() + 72 * 3_600_000).toISOString(),
+      };
+    },
+
+    adminToggleOrganizationStatus: notYet("Organization status toggle"),
+
+    async adminListAssignments() {
+      return [];
+    },
+
+    async adminCreateAssignment(i) {
+      const raw = await request<Record<string, unknown>>("/admin/provider-assignments", {
+        method: "POST",
+        idempotencyScope: "admin.provider_assignment",
+        body: JSON.stringify(i),
+      });
+      return mapAdminProviderAssignment(raw);
+    },
+
+    async adminEndAssignment(id) {
+      const raw = await request<Record<string, unknown>>(`/admin/provider-assignments/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "ended" }),
+      });
+      return mapAdminProviderAssignment(raw);
+    },
+
+    async adminListRuleVersions() {
+      const rows = asArray<Record<string, unknown>>(await request("/admin/rule-versions"));
+      return rows.map(mapAdminRuleVersion);
+    },
+
+    adminUpdateRuleVersionStatus: notYet("Rule version lifecycle update"),
+
+    async adminListAuditEvents() {
+      const rows = asArray<Record<string, unknown>>(await request("/admin/audit-events"));
+      return rows.map(mapAdminAuditEvent);
+    },
+
+    async adminTriggerEnvironmentIngest(areaCode = "RW-01-GASABO") {
+      const res = await request<{ persisted_count?: number; area_code?: string; fetched_at?: string }>(
+        "/admin/environment/ingest",
+        {
+          method: "POST",
+          idempotencyScope: "environment.ingest",
+          body: JSON.stringify({ area_code: areaCode }),
+        },
+      );
+      return {
+        ingested: res?.persisted_count ?? 1,
+        area_count: 1,
+        triggered_at: res?.fetched_at ?? new Date().toISOString(),
+      };
+    },
   };
 }
 

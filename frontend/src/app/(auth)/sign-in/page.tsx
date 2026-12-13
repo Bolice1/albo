@@ -38,11 +38,13 @@ export default function SignInPage() {
     setPending(true);
     try {
       await auth.signIn(email, password);
+      qc.clear();
       const me = await api.getMe();
       qc.setQueryData(qk.me, me);
       const isAdmin = me.roles.includes("platform_admin");
       const isFacility = me.roles.includes("facility_user") && !me.roles.includes("citizen");
       const isProvider = me.roles.includes("provider") && !me.roles.includes("citizen");
+      const needsOnboarding = !isAdmin && !isFacility && !isProvider && me.onboarding_completed_at === null;
       notify({
         tone: "success",
         title: isAdmin
@@ -58,9 +60,21 @@ export default function SignInPage() {
             ? "Manage organization staff and anonymized area uploads."
             : isProvider
               ? "Viewing assigned citizens within consented scopes."
-              : "Signed in to your Albo workspace.",
+              : needsOnboarding
+                ? "Let's finish setting up your preventive profile."
+                : "Signed in to your Albo workspace.",
       });
-      router.push(isAdmin ? "/admin" : isFacility ? "/facility" : isProvider ? "/provider" : "/dashboard");
+      router.push(
+        isAdmin
+          ? "/admin"
+          : isFacility
+            ? "/facility"
+            : isProvider
+              ? "/provider"
+              : needsOnboarding
+                ? "/onboarding"
+                : "/dashboard",
+      );
     } catch (err) {
       setFormError(err instanceof AuthError ? err.message : "We couldn't sign you in right now. Please try again shortly.");
       setPending(false);

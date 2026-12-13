@@ -1,6 +1,6 @@
 "use client";
 
-import { FreshnessTag, PageHeader, Skeleton, StateBlock } from "@/components/domain";
+import { FreshnessTag, PageHeader, Skeleton, StateBlock, StatCard } from "@/components/domain";
 import { CountUp } from "@/components/ui/count-up";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, Field, Progress, Segmented, inputClass } from "@/components/ui/primitives";
@@ -53,46 +53,41 @@ function HealthInputsView() {
     <div className="space-y-7 overflow-x-clip">
       <PageHeader title="My health inputs" description="The lifestyle information you’ve shared. You can review and correct it at any time." />
 
-      <div className="relative">
-        <ScrollLine orientation="horizontal" />
-        <div className="grid divide-y divide-line py-2 sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 xl:divide-x">
-          <Reveal variant="up" className="py-4 xl:pr-6">
-            <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
-              <ReadinessIcon className="size-4" /> Inputs recorded
-            </p>
-            <p className="mt-2 font-[var(--font-display)] text-3xl font-semibold tracking-tight text-ink">
-              {isLoading ? "–" : <CountUp value={active.length} />}
-            </p>
-            <p className="mt-1 text-xs text-muted">of {PRIMARY_FIELD_CODES.length} approved</p>
-          </Reveal>
-          <Reveal variant="up" delayMs={60} className="py-4 xl:px-6">
-            <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
-              <CadenceIcon className="size-4" /> Up to date
-            </p>
-            <p className="mt-2 font-[var(--font-display)] text-3xl font-semibold tracking-tight text-ink">
-              {isLoading ? "–" : <CountUp value={active.length - stale.length} />}
-            </p>
-            <p className="mt-1 text-xs text-muted">within 30 days</p>
-          </Reveal>
-          <Reveal variant="up" delayMs={120} className="py-4 xl:px-6">
-            <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
-              <IndicatorIcon className="size-4" /> Need updating
-            </p>
-            <p className="mt-2 font-[var(--font-display)] text-3xl font-semibold tracking-tight text-ink">
-              {isLoading ? "–" : <CountUp value={stale.length + missing.length} />}
-            </p>
-            <p className="mt-1 text-xs text-muted">{missing.length} missing</p>
-          </Reveal>
-          <Reveal variant="up" delayMs={180} className="py-4 xl:pl-6">
-            <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
-              <IndicatorIcon className="size-4" /> Last indicator
-            </p>
-            <p className="mt-2 font-[var(--font-display)] text-2xl font-semibold tracking-tight text-ink">
-              {assessments?.[0] ? relativeTime(assessments[0].calculated_at) : "–"}
-            </p>
-            <p className="mt-1 text-xs text-muted">Recalculates from fresh data</p>
-          </Reveal>
-        </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Reveal variant="up">
+          <StatCard
+            icon={<ReadinessIcon className="size-4" />}
+            label="Inputs recorded"
+            value={isLoading ? "–" : <CountUp value={active.length} />}
+            foot={`of ${PRIMARY_FIELD_CODES.length} approved`}
+            progress={active.length / PRIMARY_FIELD_CODES.length}
+          />
+        </Reveal>
+        <Reveal variant="up" delayMs={45}>
+          <StatCard
+            icon={<CadenceIcon className="size-4" />}
+            label="Up to date"
+            value={isLoading ? "–" : <CountUp value={active.length - stale.length} />}
+            foot="within 30 days"
+            progress={active.length ? (active.length - stale.length) / active.length : 0}
+          />
+        </Reveal>
+        <Reveal variant="up" delayMs={90}>
+          <StatCard
+            icon={<IndicatorIcon className="size-4" />}
+            label="Need updating"
+            value={isLoading ? "–" : <CountUp value={stale.length + missing.length} />}
+            foot={`${missing.length} missing`}
+          />
+        </Reveal>
+        <Reveal variant="up" delayMs={135}>
+          <StatCard
+            icon={<IndicatorIcon className="size-4" />}
+            label="Last indicator"
+            value={assessments?.[0] ? relativeTime(assessments[0].calculated_at) : "–"}
+            foot="Recalculates from fresh data"
+          />
+        </Reveal>
       </div>
 
       <section className="relative pt-6">
@@ -115,26 +110,26 @@ function HealthInputsView() {
         </div>
 
         {isLoading && (
-          <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-            {Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-40" />)}
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-44" />)}
           </div>
         )}
         {isError && <StateBlock kind="error" title="We couldn't load your inputs" description="Please try again shortly." />}
 
         {!isLoading && !isError && (
-          <div className="grid gap-x-8 gap-y-2 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {list.map((i, idx) => (
-              <Reveal key={i.id} variant="up" delayMs={idx * 60}>
+              <Reveal key={i.id} variant="up" delayMs={idx * 45}>
                 <InputCard input={i} onCorrect={() => setEditing({ correct: i })} />
               </Reveal>
             ))}
             {tab === "all" &&
               missing.map((code, idx) => (
-                <Reveal key={code} variant="up" delayMs={(list.length + idx) * 60}>
+                <Reveal key={code} variant="up" delayMs={(list.length + idx) * 45}>
                   <button
                     type="button"
                     onClick={() => setEditing({ fieldCode: code })}
-                    className="flex h-full min-h-40 w-full flex-col items-start justify-center gap-2 border-t border-dashed border-sky-300 py-5 text-left text-sm text-muted transition-colors hover:border-sky-500 hover:bg-sky-50/40"
+                    className="flex h-full min-h-44 w-full flex-col items-start justify-center gap-2 rounded-2xl border border-dashed border-sky-300 bg-sky-50/20 p-5 text-left text-sm text-muted transition-[border-color,background-color] duration-150 hover:border-sky-500 hover:bg-sky-50/50"
                   >
                     <span className="inline-flex items-center gap-1.5 font-semibold text-sky-700">
                       <Plus className="size-4" aria-hidden /> Add {fieldLabel(code).toLowerCase()}
@@ -167,16 +162,16 @@ function InputCard({ input, onCorrect }: { input: HealthInput; onCorrect: () => 
   const tone = superseded ? "neutral" : f.isStale ? "high" : f.remaining < 0.35 ? "moderate" : "accent";
 
   return (
-    <article className="group flex flex-col border-t border-line py-5 transition-colors hover:border-sky-300">
+    <article className="group flex h-full flex-col rounded-2xl border border-line bg-white p-5 transition-[border-color,background-color] duration-150 hover:border-sky-300">
       <header className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-2.5 min-w-0">
+        <div className="flex min-w-0 items-start gap-2.5">
           <ReadinessIcon className="mt-0.5 size-5" />
           <div className="min-w-0">
             <h3 className="truncate font-semibold text-ink">{fieldLabel(input.field_code)}</h3>
             <p className="text-xs text-muted">{meta?.category ?? input.category}</p>
           </div>
         </div>
-        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-sky-50/80 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800">
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-sky-200/80 bg-sky-50/80 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800">
           <span className={superseded ? "size-1.5 rounded-full bg-neutral" : f.isStale ? "size-1.5 rounded-full bg-sky-500" : "size-1.5 rounded-full bg-low"} aria-hidden />
           {superseded ? "Superseded" : f.isStale ? "Out of date" : "Current"}
         </span>
@@ -188,7 +183,7 @@ function InputCard({ input, onCorrect }: { input: HealthInput; onCorrect: () => 
       </div>
       <Progress value={superseded ? 0 : f.remaining} tone={tone} label={`Freshness of ${fieldLabel(input.field_code)}`} className="mt-2.5" />
 
-      <footer className="mt-4 flex items-end justify-between gap-2 pt-2">
+      <footer className="mt-auto flex items-end justify-between gap-2 pt-4">
         <dl className="grid grid-cols-2 gap-x-6 text-[11px]">
           <dt className="text-muted">Source</dt>
           <dt className="text-muted">Observed</dt>
@@ -202,7 +197,7 @@ function InputCard({ input, onCorrect }: { input: HealthInput; onCorrect: () => 
             aria-label={`Update ${fieldLabel(input.field_code)}`}
             className="inline-flex items-center gap-1 text-xs font-semibold text-sky-600 transition-colors hover:text-sky-700"
           >
-            Update <ArrowUpRight className="size-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            Update <ArrowUpRight className="size-3.5 transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
           </button>
         )}
       </footer>

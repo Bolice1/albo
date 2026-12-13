@@ -309,33 +309,34 @@ All four `05-development-standards/` documents are approved.
   - `ADR-019` *(Proposed)*: Gated and later-phase frontend modules built behind runtime feature flags
   - `ADR-020` *(Proposed)*: Frontend visual direction, auth adapter boundary, and mock-first citizen screens
   - `ADR-021` *(Proposed)*: Provider & health-institution intake (`FR-040`), `k`-anonymity-enforced de-identified area + environmental fusion (`FR-041`), and consent-aware coarse area-entry preventive advisories (`FR-042`)
+  - `ADR-022`–`ADR-024`: Organization onboarding, role-isolated AI Copilot, and citizen clinic QR/code check-in workflows
+  - `ADR-025` *(Accepted)*: Live frontend-to-backend integration, in-memory OIDC session boundary, precision-first motion cards, and `backend/tsconfig.runtime.json` Bun Docker runtime fix
 - Consolidated register of remaining post-Slice-1 / pre-production decisions (`OPEN-006` through `OPEN-013`)
 
 ### CHANGELOG.md (approved)
 
-- Chronological record of all repository milestones from initialization (2026-11-11) through project foundation and architecture (2026-11-14), security and privacy (2026-11-18), artificial intelligence, development standards, and technical decisions (2026-11-19), and full documentation baseline + Phase 1 contract synchronization (2026-11-25)
+- Chronological record of all repository milestones from initialization (2026-11-11) through project foundation, security, AI governance, production-grade backend adapters, frontend onboarding, live contract reconciliation, and `ADR-025` precision UI/CI alignment (2026-12-13)
 
 Both `06-technical-decisions/` documents are approved.
 
 ## 8. Current overall status
 
-All 26 domain documentation files across `01-project-foundation/`, `02-architecture-and-engineering/`, `03-security-and-privacy/`, `04-artificial-intelligence/`, `05-development-standards/`, and `06-technical-decisions/` (plus `README.md`, `AGENTS.md`, `docs/README.md`, and `docs/PROJECT_STATUS.md`) are synchronized (`ADR-001` through `ADR-021`).
+All 26 domain documentation files across `01-project-foundation/`, `02-architecture-and-engineering/`, `03-security-and-privacy/`, `04-artificial-intelligence/`, `05-development-standards/`, and `06-technical-decisions/` (plus `README.md`, `AGENTS.md`, `docs/README.md`, `frontend/README.md`, and `docs/PROJECT_STATUS.md`) are synchronized (`ADR-001` through `ADR-025`).
 
-- **`backend/`** (Bun + NestJS modular monolith + Prisma/PostGIS + Redis/BullMQ + S3/MinIO) is implemented with real HTTP/SMTP/webhook/S3 protocol adapters and PDF/HTML/JSON reports (`ADR-018`).
+- **`backend/`** (Bun + NestJS modular monolith + Prisma/PostGIS + Redis/BullMQ + S3/MinIO) is implemented with real HTTP/SMTP/webhook/S3 protocol adapters, PDF/HTML/JSON reports (`ADR-018`), and compiled `@config/*` Bun Docker runtime alias resolution (`backend/tsconfig.runtime.json`).
 - **`ai-services/`** (Python 3.12 + `uv` + FastAPI) is implemented with Stage-1/Stage-2 grounded assistant adapters and 7 pre-release AI safety evaluation suites (`138/138` `pytest` tests).
-- **`frontend/`** (Next.js 15 + React 19 + Tailwind CSS 4 + Bun 1.4.5 + standalone Docker service) is **implemented and verified in synthetic mock mode (`39/39` Vitest tests, strict `tsc --noEmit`, and `eslint` passing)**, including:
-  - Unified flat sky-blue & white architectural UI (`Sora` + `Plus Jakarta Sans`), custom duotone SVG section icons, `CountUp` KPIs, shimmer skeletons, directional `<Reveal>` transforms, and scroll-drawing `<ScrollLine />` splitters across all 25 routes.
-  - Dashboard 3D sculpted Weekly Activity ribbon wave and 3D segmented Lifestyle Readiness crystal torus gauge, plus `⌘K` quick-jump navigation in the topbar.
-  - Cleanly separated **Citizen** (`/dashboard`), **Healthcare Provider** (`/provider`), and **Platform Admin** (`/admin`, `FR-035` isolated) workspaces, sign-in personas, sidebars, and route guards.
-  - Gated synthetic previews for check-ins, AI assistant, consultations, public provider directory, PDF/HTML/JSON report sharing, cancel account deletion, and `ADR-021` provider/clinic intake + regional environmental-fusion advisories with area-entry notifications.
+- **`frontend/`** (Next.js 15 + React 19 + Tailwind CSS 4 + Bun + standalone Docker service) is **implemented and verified with ESLint, strict `tsc --noEmit`, Vitest component/contract suites, production standalone build, and GitHub Actions CI (`frontend` job + `albo-frontend:ci` Docker build)**:
+  - Architectural sky-blue & white canvas (`Sora` + `Plus Jakarta Sans`), precision-first motion (`once = true`, `150ms–360ms` micro-travel, `--ease-precision`, reduced-motion safe), engineered flat hairline cards (`Card` variants, `StatCard` progress tiles), duotone section icons, and dashboard 3D ribbon wave & crystal torus gauge.
+  - Reconciled live API client (`createLiveApi` + `live-mappers.ts`), strictly in-memory OIDC/dev-JWT auth (`session.ts`, Supabase Auth + non-production `/api/dev-auth/token`), Next.js security headers (`CSP`, `HSTS`, `X-Frame-Options`, `Permissions-Policy`), and `GET /api/health` readiness probe.
+  - Complete citizen, provider (`/provider`), health center (`/facility`), and admin (`/admin`) workspaces including opt-in travel time estimation (`FR-028` fallback), report preview/download modals, data export JSON downloads, adult/area preferences, and Rwanda district-scoped ingest triggers.
 
-## 9. What is still missing for backend & live integration
+## 9. What is still missing for production & Phase 2/3 parity
 
-1. **Docker runtime build bug (`backend/Dockerfile`):** `albo-core-api-1` and `albo-job-worker-1` currently fail on startup in Docker with `Cannot find module '@config/app-config.service' from '/app/dist/main.js'` because TypeScript path aliases (`@config/*`, etc.) are not resolved in the compiled `dist/` bundle.
-2. **Live frontend-to-backend integration (`NEXT_PUBLIC_API_MODE=live`):**
-   - Replace the mock `AuthAdapter` in `frontend/src/lib/auth/auth.ts` with the Supabase Auth (OIDC/JWT) client adapter (`ADR-011`) and add server-side route protection.
-   - Reconcile any remaining route/DTO paths between `frontend/src/lib/api/client.ts` (`createLiveApi`) and `backend/` (`/api/v1/*`), including `GET /api/v1/admin/provider-assignments`, `GET /api/v1/me/activity`, and `POST /api/v1/me/notifications/read-all` (currently stubbed in `createLiveApi`).
-3. **`ADR-021` backend & AI service implementation (Phase 2/3, gated behind `FEATURE_REGIONAL_ADVISORIES_ENABLED` pending `OPEN-013`):**
+1. **Resolved — Docker runtime `@config/*` alias bug (`backend/Dockerfile`):** Resolved in `backend/tsconfig.runtime.json` and `backend/Dockerfile` (`bun --tsconfig-override=tsconfig.runtime.json` / runtime `tsconfig.json`).
+2. **Remaining live-mode parity items (`backend/` + `frontend/`):**
+   - `adminListAssignments` and `adminUpdateRuleVersionStatus` / `adminToggleOrganizationStatus` await dedicated backend list/lifecycle endpoints in `backend/src/modules/admin/` before live parity (`GET /api/v1/admin/provider-assignments`).
+   - Run full live multi-container end-to-end smoke verification (`docker compose up`) once infrastructure environment secrets are configured.
+3. **`ADR-021` & `ADR-024` backend & AI service implementation (Phase 2/3, gated behind `FEATURE_REGIONAL_ADVISORIES_ENABLED` pending `OPEN-013`):**
    - `POST /api/v1/provider/patients/{citizenId}/observations` — provenance-tagged `provider_recorded` clinical observation storage isolated from citizen self-reported `health_inputs` (`FR-040`).
    - `POST /api/v1/facility/area-observations` — anonymized area-level syndromic/preventive intake for `provider`, `facility_user`, and `community_health_worker` actors (`FR-040`).
    - `GET /api/v1/regional/advisories` — `k`-anonymity-enforced area preventive advisories fusing de-identified citizen averages, provider/clinic counts, and area environmental observations in `ai-services/` (`FR-041`).
@@ -352,7 +353,6 @@ All 26 domain documentation files across `01-project-foundation/`, `02-architect
 
 ## 10. Recommended next steps
 
-1. Fix the `@config/*` path-alias resolution in `backend/Dockerfile` so `docker compose up` brings all backend, AI, and frontend containers up healthy together.
-2. Wire `frontend/` to live `backend/` (`NEXT_PUBLIC_API_MODE=live`) with Supabase Auth and reconcile the remaining `createLiveApi` endpoints.
+1. Run integrated `docker compose up --build` smoke testing across Postgres/PostGIS, Redis, MinIO, Mailpit, `ai-services`, `backend`, and `frontend` (`NEXT_PUBLIC_API_MODE=live`).
+2. Add the remaining backend admin list/lifecycle endpoints (`GET /api/v1/admin/provider-assignments`, rule-version activation) and `ADR-021`/`ADR-024` endpoints once `OPEN-013` governance parameters are approved.
 3. Complete clinical review (`OPEN-006`) and legal/privacy validation under Rwanda Law N° 058/2021 (`OPEN-007`, `OPEN-008`) before enabling gated runtime flags or accepting real citizen data.
-4. Implement the `ADR-021` backend endpoints and `ai-services/` area-fusion engine once `OPEN-013` governance parameters are approved.

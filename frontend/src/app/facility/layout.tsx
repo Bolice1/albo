@@ -7,8 +7,9 @@ import { QuickJumpSearch } from "@/components/shell/quick-jump";
 import { Logo } from "@/components/shell/sidebar";
 import { Button } from "@/components/ui/primitives";
 import { ScrollProgressBar } from "@/components/ui/reveal";
-import { qk, useMe } from "@/lib/api/hooks";
-import { auth } from "@/lib/auth/auth";
+import { ApiRequestError } from "@/lib/api/client";
+import { useMe } from "@/lib/api/hooks";
+import { auth, clearAccessToken, isLiveApiMode, useAuthSession } from "@/lib/auth/auth";
 import { cn } from "@/lib/format";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -63,21 +64,33 @@ function FacilityShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const qc = useQueryClient();
   const params = useSearchParams();
-  const { data: me, isLoading } = useMe();
+  const liveMode = isLiveApiMode();
+  const session = useAuthSession();
+  const { data: me, error: meError, isLoading } = useMe();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const activeTab = params.get("tab") ?? "overview";
   const isFacility = Boolean(me?.roles.some((r) => r === "facility_user" || r === "platform_admin"));
 
   useEffect(() => {
+    if (liveMode && !session.authenticated) {
+      router.replace("/sign-in");
+      return;
+    }
+    if (liveMode && meError instanceof ApiRequestError && meError.status === 401) {
+      clearAccessToken();
+      qc.clear();
+      router.replace("/sign-in");
+      return;
+    }
     if (!isLoading && me && !isFacility) {
       router.replace("/dashboard");
     }
-  }, [isLoading, me, isFacility, router]);
+  }, [liveMode, session.authenticated, meError, isLoading, me, isFacility, qc, router]);
 
   async function onSignOut() {
     await auth.signOut();
-    qc.removeQueries({ queryKey: qk.me });
+    qc.clear();
     router.push("/sign-in");
   }
 

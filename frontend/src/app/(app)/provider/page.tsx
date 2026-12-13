@@ -1,12 +1,12 @@
 "use client";
 
-import { RiskLevelBadge, Skeleton, StateBlock } from "@/components/domain";
+import { RiskLevelBadge, Skeleton, StateBlock, StatCard } from "@/components/domain";
 import { FeatureGate } from "@/components/domain/gated";
 import { Albo3DCube } from "@/components/ui/albo-3d-cube";
 import { CountUp } from "@/components/ui/count-up";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, ButtonLink, Card, CardHeader, Field, inputClass } from "@/components/ui/primitives";
-import { Reveal, ScrollLine } from "@/components/ui/reveal";
+import { Reveal } from "@/components/ui/reveal";
 import { Select } from "@/components/ui/select";
 import { CareMapIcon, HorizonIcon, IndicatorIcon, ProviderIcon, ReadinessIcon } from "@/components/ui/section-icons";
 import { useToast } from "@/components/ui/toast";
@@ -118,46 +118,41 @@ function ProviderContent() {
 
   return (
     <>
-      <div className="relative">
-        <ScrollLine orientation="horizontal" />
-        <div className="grid divide-y divide-line py-2 sm:grid-cols-2 lg:grid-cols-4 sm:divide-x sm:divide-y-0">
-          <Reveal variant="up" className="py-4 sm:pr-6">
-            <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
-              <ProviderIcon className="size-4" /> Assigned people
-            </p>
-            <p className="mt-2 font-[var(--font-display)] text-3xl font-semibold tracking-tight text-ink">
-              {data ? <CountUp value={data.length} /> : "–"}
-            </p>
-            <p className="mt-1 text-xs text-muted">Active consented panel</p>
-          </Reveal>
-          <Reveal variant="up" delayMs={60} className="py-4 sm:px-6">
-            <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
-              <IndicatorIcon className="size-4" /> Moderate or high
-            </p>
-            <p className="mt-2 font-[var(--font-display)] text-3xl font-semibold tracking-tight text-ink">
-              <CountUp value={elevated} />
-            </p>
-            <p className="mt-1 text-xs text-muted">{limited} with limited inputs</p>
-          </Reveal>
-          <Reveal variant="up" delayMs={120} className="py-4 sm:px-6">
-            <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
-              <ReadinessIcon className="size-4" /> Upcoming visits
-            </p>
-            <p className="mt-2 font-[var(--font-display)] text-3xl font-semibold tracking-tight text-ink">
-              <CountUp value={scheduledVisits} />
-            </p>
-            <p className="mt-1 text-xs text-muted">Requested or scheduled</p>
-          </Reveal>
-          <Reveal variant="up" delayMs={180} className="py-4 sm:pl-6">
-            <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-soft">
-              <CareMapIcon className="size-4" /> Area advisories
-            </p>
-            <p className="mt-2 font-[var(--font-display)] text-3xl font-semibold tracking-tight text-ink">
-              <CountUp value={activeAdvisories} />
-            </p>
-            <p className="mt-1 text-xs text-muted">Watch or elevated districts</p>
-          </Reveal>
-        </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Reveal variant="up">
+          <StatCard
+            icon={<ProviderIcon className="size-4" />}
+            label="Assigned people"
+            value={data ? <CountUp value={data.length} /> : "–"}
+            foot="Active consented panel"
+            progress={data?.length ? (data.length - limited) / data.length : undefined}
+          />
+        </Reveal>
+        <Reveal variant="up" delayMs={45}>
+          <StatCard
+            icon={<IndicatorIcon className="size-4" />}
+            label="Moderate or high"
+            value={<CountUp value={elevated} />}
+            foot={`${limited} with limited inputs`}
+            progress={data?.length ? elevated / data.length : undefined}
+          />
+        </Reveal>
+        <Reveal variant="up" delayMs={90}>
+          <StatCard
+            icon={<ReadinessIcon className="size-4" />}
+            label="Upcoming visits"
+            value={<CountUp value={scheduledVisits} />}
+            foot="Requested or scheduled"
+          />
+        </Reveal>
+        <Reveal variant="up" delayMs={135}>
+          <StatCard
+            icon={<CareMapIcon className="size-4" />}
+            label="Area advisories"
+            value={<CountUp value={activeAdvisories} />}
+            foot="Watch or elevated districts"
+          />
+        </Reveal>
       </div>
 
       <Card>

@@ -140,14 +140,15 @@ Key ownership, rotation, and storage (hosting key-management service or equivale
 - Errors follow the API error contract and never return stack traces, SQL errors, tokens, credentials, raw prompts, or sensitive payloads (API §6).
 - The web client relies on framework output encoding; raw HTML rendering of user or AI content is prohibited unless sanitized and approved.
 
-### 8.3 Web client protections (Proposed)
+### 8.3 Web client protections
 
-- Strict Content Security Policy appropriate for Next.js
-- `Strict-Transport-Security`, `X-Content-Type-Options`, `Referrer-Policy`, and frame-embedding protection
-- CORS restricted to approved Albo origins
-- CSRF protection if cookie-based sessions are used
-- Tokens stored according to the identity provider's recommended secure pattern; no tokens in `localStorage` unless an approved decision accepts the risk
-- No sensitive data in client-side analytics
+Implemented in `frontend/` (`ADR-025`):
+
+- Next.js response security headers (`frontend/next.config.ts`) across all routes: `Content-Security-Policy` (`object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`, restricted `connect-src`), `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, and `Permissions-Policy` (`camera=(), microphone=(), geolocation=(self)`).
+- CORS restricted to approved Albo origins (`http://localhost:3000,http://127.0.0.1:3000` in local Compose; explicit origin allowlists in deployment).
+- **Strict in-memory token boundary (`frontend/src/lib/auth/session.ts`):** Access tokens live exclusively in module memory and are never written to `localStorage` or `sessionStorage`.
+- **Non-production local dev JWT gate (`/api/dev-auth/token`):** Returns `404` whenever `NODE_ENV === "production"` or `ALBO_ALLOW_DEV_JWT === "false"`; signing secrets stay server-side only (never in `NEXT_PUBLIC_*`).
+- No sensitive health, identity, location, or token data in URLs, error banners, or client-side analytics.
 
 ### 8.4 Abuse protection
 
@@ -231,7 +232,7 @@ Proposed verification baseline: use the OWASP Application Security Verification 
 
 ## 14. Vulnerability and dependency management
 
-- Dependencies are pinned through committed lockfiles (`bun.lock` for `backend/`, `uv.lock` for `ai-services/`, plus `frontend/` lockfile when onboarded per [ADR-016](../06-technical-decisions/DECISIONS.md)) using `--frozen-lockfile` / `--frozen` in CI and Docker builds.
+- Dependencies are pinned through committed lockfiles (`bun.lock` for `backend/`, `bun.lock` for `frontend/`, and `uv.lock` for `ai-services/`) using `--frozen-lockfile` / `--frozen` in CI and Docker builds.
 - Automated dependency vulnerability scanning (`bun audit`, `uv run pip-audit`) runs in GitHub Actions CI.
 - Critical and high vulnerabilities in reachable code are fixed or formally risk-accepted before release; target fix times to be decided.
 - New dependencies are reviewed for maintenance, license, and necessity (TECH_STACK §14).
@@ -292,13 +293,14 @@ The security design is ready for first-release implementation when:
 
 ## 20. Open and resolved security decisions
 
-### Resolved for Phase 1 & backend onboarding
+### Resolved for Phase 1 & backend/frontend onboarding
 - **Identity provider and JWT validation boundary:** **Resolved in [ADR-011](../06-technical-decisions/DECISIONS.md)** — standard OIDC/JWT verification in NestJS (Supabase Auth cloud default + offline OIDC-compatible JWT test signer).
+- **Web client token storage & security headers:** **Resolved in [ADR-025](../06-technical-decisions/DECISIONS.md)** — strict in-memory access token store (`frontend/src/lib/auth/session.ts`, zero `localStorage`/`sessionStorage`), Next.js security headers (`CSP`, `HSTS`, `X-Frame-Options`, `Permissions-Policy`), and server-gated non-production local dev JWT helper (`/api/dev-auth/token`).
 - **Internal service-to-service authentication method:** **Resolved in [ADR-013](../06-technical-decisions/DECISIONS.md)** — dedicated `X-Internal-Service-Token` verified in constant time (`hmac.compare_digest`) over the private network, with `<= 2000ms` timeout and `X-Request-Id` propagation.
 - **CI security pipeline and deterministic lockfiles:** **Resolved in [ADR-016](../06-technical-decisions/DECISIONS.md)** — GitHub Actions running `gitleaks`, `bun audit`, `uv run pip-audit`, and strict frozen-lockfile builds.
 
 ### Remaining pre-production security decisions (`OPEN-007`, `OPEN-008`, `OPEN-012`)
-- Browser token storage pattern (when `frontend/` is onboarded per `ADR-016`) and MFA enforcement policy for privileged roles
+- MFA enforcement policy for privileged roles (`platform_admin`, `facility_user`, `provider`) and optional HTTP-only BFF cookie session layer if multi-tab reload persistence is desired
 - Production cloud hosting provider, network topology, secret manager + rotation schedule, and Rwanda data residency (`OPEN-007`, `OPEN-012` in [DECISIONS.md](../06-technical-decisions/DECISIONS.md))
 - Field-level encryption scope, key management, and RPO/RTO targets (`OPEN-012`)
 - Log and audit retention periods, vulnerability SLA targets, OWASP ASVS checklist sign-off, and incident-response owner / 48-hour NCSA breach workflow (`OPEN-007`, `OPEN-008`, `OPEN-012`)

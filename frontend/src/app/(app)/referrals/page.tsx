@@ -12,6 +12,8 @@ import { Plus } from "lucide-react";
 const STATUS: Record<Referral["status"], { label: string; dot: string }> = {
   requested: { label: "Requested", dot: "bg-sky-500" },
   acknowledged: { label: "Acknowledged", dot: "bg-low" },
+  accepted: { label: "Accepted", dot: "bg-low" },
+  declined: { label: "Declined", dot: "bg-high" },
   completed: { label: "Completed", dot: "bg-neutral" },
   cancelled: { label: "Cancelled", dot: "bg-neutral" },
 };
@@ -30,10 +32,14 @@ export default function ReferralsPage() {
         {isLoading && <Skeleton className="h-40" />}
         {isError && <StateBlock kind="error" title="We couldn't load your requests" />}
         {data?.length === 0 && <StateBlock kind="empty" title="No requests yet" description="Find a facility to send your first request." />}
-        <ul className="divide-y divide-line">
+        <ul className="space-y-3">
           {data?.map((r, idx) => (
             <li key={r.id}>
-              <Reveal variant="up" delayMs={idx * 55} className="flex flex-wrap items-center gap-4 py-4">
+              <Reveal
+                variant="up"
+                delayMs={idx * 45}
+                className="flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-white p-4 transition-[border-color,background-color] duration-150 hover:border-sky-300"
+              >
                 <CareScheduleIcon className="size-6 shrink-0" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold text-ink">{r.reason_category}</p>
@@ -43,7 +49,7 @@ export default function ReferralsPage() {
                     {r.preferred_date && ` · prefers ${formatDate(r.preferred_date, { day: "numeric", month: "short" })}`}
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50/80 px-2.5 py-1 text-xs font-semibold text-sky-800">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50/80 px-2.5 py-1 text-xs font-semibold text-sky-800">
                   <span className={cn("size-1.5 rounded-full", STATUS[r.status].dot)} aria-hidden />
                   {STATUS[r.status].label}
                 </span>

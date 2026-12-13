@@ -8,6 +8,8 @@
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-sora), var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --ease-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-precision: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-tactile: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   --color-canvas: #f2f8ff;
   --color-canvas-deep: #e2f0ff;
@@ -231,7 +233,7 @@
 @keyframes panel-enter {
   0% {
     opacity: 0;
-    transform: translateY(10px) scale(0.99);
+    transform: translateY(6px) scale(0.995);
   }
   100% {
     opacity: 1;
@@ -419,7 +421,7 @@
 }
 
 @utility animate-panel-enter {
-  animation: panel-enter 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: panel-enter 0.24s var(--ease-precision) both;
 }
 
 @utility animate-bar-breathe {
@@ -492,6 +494,57 @@
 
 @utility animate-line-glint-y {
   animation: line-glint-y 3.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes toast-in {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes hairline-trace-x {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(420%);
+    opacity: 0;
+  }
+}
+
+@keyframes hairline-trace-y {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(420%);
+    opacity: 0;
+  }
+}
+
+@utility animate-toast-in {
+  animation: toast-in 0.22s var(--ease-precision) both;
+}
+
+@utility animate-hairline-trace-x {
+  animation: hairline-trace-x 680ms var(--ease-precision) 1 forwards;
+}
+
+@utility animate-hairline-trace-y {
+  animation: hairline-trace-y 680ms var(--ease-precision) 1 forwards;
 }
 
 @utility animate-cube-spin {

@@ -865,6 +865,8 @@ function WeeklyActivitySection({ className }: { className?: string }) {
 const REFERRAL_STATUS: Record<Referral["status"], string> = {
   requested: "Requested",
   acknowledged: "Acknowledged",
+  accepted: "Accepted",
+  declined: "Declined",
   completed: "Completed",
   cancelled: "Cancelled",
 };
@@ -882,7 +884,7 @@ function ReferralsCalendarSection({ className }: { className?: string }) {
     });
   }, [offset]);
   const today = new Date().toDateString();
-  const upcoming = data?.filter((r) => r.status !== "cancelled" && r.status !== "completed") ?? [];
+  const upcoming = data?.filter((r) => r.status !== "cancelled" && r.status !== "completed" && r.status !== "declined") ?? [];
 
   return (
     <section className={cn("flex flex-col", className)}>
