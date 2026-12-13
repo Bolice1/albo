@@ -1,55 +1,44 @@
 "use client";
 
 import { AlboMark } from "@/components/shell/sidebar";
+import { Albo3DCube } from "@/components/ui/albo-3d-cube";
 import { cn } from "@/lib/format";
 import {
   Activity,
   ArrowUpRight,
   BarChart3,
+  Building2,
   Check,
   CheckCircle2,
-  HeartPulse,
-  Home,
-  Info,
-  Lock,
-  MapPin,
+  LayoutGrid,
+  QrCode,
   Search,
-  ShieldAlert,
+  Shield,
   ShieldCheck,
   SlidersHorizontal,
+  Stethoscope,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 /* ------------ Orbitly-style Interactive Dashboard Preview Frame ------------ */
 
-type PreviewTab = "overview" | "inputs" | "consent" | "care";
-
-const BAR_SERIES = {
-  activity: [35, 55, 45, 75, 62, 88, 70, 92, 65, 84, 78, 95],
-  sleep: [60, 72, 68, 74, 80, 76, 82, 78, 85, 80, 88, 84],
-  freshness: [95, 92, 90, 88, 85, 96, 94, 92, 90, 95, 93, 96],
-  care: [30, 42, 38, 52, 64, 58, 70, 62, 76, 72, 84, 90],
-};
+type PreviewTab = "wellbeing" | "care_desk" | "clinic_hub" | "command";
 
 export function OrbitlyDashboardPreview() {
-  const [tab, setTab] = useState<PreviewTab>("overview");
-  const [indicatorMode, setIndicatorMode] = useState<"complete" | "limited">("complete");
-  const [consents, setConsents] = useState({
-    inputs: true,
-    risk: true,
-    alerts: false,
-  });
+  const [tab, setTab] = useState<PreviewTab>("wellbeing");
 
-  const navItems: { id: PreviewTab; label: string; icon: typeof Home }[] = [
-    { id: "overview", label: "Overview", icon: Home },
-    { id: "inputs", label: "Health inputs", icon: HeartPulse },
-    { id: "consent", label: "Consent", icon: Lock },
-    { id: "care", label: "Find care", icon: MapPin },
+  const navItems: { id: PreviewTab; label: string; role: string; icon: typeof LayoutGrid }[] = [
+    { id: "wellbeing", label: "Wellbeing", role: "Citizen", icon: LayoutGrid },
+    { id: "care_desk", label: "Care Desk", role: "Provider", icon: Stethoscope },
+    { id: "clinic_hub", label: "Clinic Hub", role: "Health Center", icon: Building2 },
+    { id: "command", label: "Command", role: "Platform Admin", icon: Shield },
   ];
 
+  const activeMeta = navItems.find((n) => n.id === tab) ?? navItems[0];
+
   return (
-    <div className="relative z-10 mx-auto mt-12 max-w-5xl">
+    <div id="workspaces" className="relative z-10 mx-auto mt-12 max-w-5xl">
       {/* Radiant sky-blue liquid-light aura cascading over the top and down BOTH sides */}
       <div
         aria-hidden
@@ -169,20 +158,25 @@ export function OrbitlyDashboardPreview() {
         className="animate-particle-rise pointer-events-none absolute top-52 -right-6 size-1.5 rounded-full bg-sky-300"
       />
 
-      <div className="relative overflow-hidden rounded-[1.75rem] bg-white/95 shadow-[0_28px_80px_-20px_rgba(2,132,199,0.42)] backdrop-blur-xl">
-        <div className="grid min-h-[370px] md:grid-cols-[200px_1fr]">
-          {/* Mini sidebar */}
-          <aside className="hidden flex-col justify-between bg-sky-50/55 p-4 md:flex">
+      <div className="relative overflow-hidden rounded-[1.75rem] border border-sky-200/70 bg-white shadow-[0_28px_80px_-20px_rgba(2,132,199,0.38)]">
+        <div className="grid min-h-[540px] md:grid-cols-[216px_1fr]">
+          {/* Real Albo #eef6ff sidebar with inverted-curve docked tab */}
+          <aside className="hidden flex-col justify-between border-r border-line bg-[#eef6ff] px-4 py-5 md:flex">
             <div>
-              <div className="flex items-center gap-2 px-2 pb-4">
-                <AlboMark className="h-6" />
-                <span className="text-sm font-bold tracking-tight text-ink">Albo</span>
+              <div className="flex items-center justify-between px-2 pb-5">
+                <div className="flex items-center gap-2">
+                  <AlboMark className="h-6" />
+                  <span className="text-sm font-bold tracking-tight text-ink">Albo</span>
+                </div>
+                <span className="rounded-full bg-sky-100/90 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-sky-700">
+                  {activeMeta.role}
+                </span>
               </div>
 
-              <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-wider text-muted">
-                Preview
+              <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                Workspaces
               </p>
-              <nav className="space-y-1" aria-label="Dashboard preview navigation">
+              <nav className="space-y-1" aria-label="Albo workspace preview">
                 {navItems.map(({ id, label, icon: Icon }) => {
                   const active = tab === id;
                   return (
@@ -191,66 +185,47 @@ export function OrbitlyDashboardPreview() {
                       type="button"
                       onClick={() => setTab(id)}
                       className={cn(
-                        "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors",
+                        "relative flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs transition-colors",
                         active
-                          ? "bg-sky-500 text-white shadow-sm"
-                          : "text-ink-soft hover:bg-sky-100/70 hover:text-ink",
+                          ? "nav-dock-active font-semibold text-sky-700"
+                          : "text-muted hover:text-ink",
                       )}
                     >
-                      <Icon className="size-3.5" aria-hidden />
-                      {label}
+                      <Icon className={cn("size-3.5", active ? "text-sky-600" : "text-muted")} aria-hidden />
+                      <span>{label}</span>
                     </button>
                   );
                 })}
               </nav>
             </div>
 
-            <div className="rounded-xl bg-white/90 p-3 text-[11px] text-ink-soft shadow-xs">
-              <p className="font-semibold text-ink">Synthetic preview</p>
-              <p className="mt-0.5 text-[10px] text-muted">No real patient data.</p>
+            <div className="border-l-2 border-sky-400 bg-white/70 px-3 py-2 text-[10px] text-ink-soft">
+              <p className="font-semibold text-ink">Rwanda Law N° 058/2021</p>
+              <p className="mt-0.5 text-muted">Role-isolated · Synthetic preview</p>
             </div>
           </aside>
 
-          {/* Main preview body */}
-          <div className="flex flex-col p-4 sm:p-6">
-            {/* Top window bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-              <div>
-                <p className="text-base font-semibold text-ink">Good evening!</p>
-                <p className="text-xs text-muted">Here&apos;s an overview of your consented preventive health indicators.</p>
+          {/* Main preview body matching our actual flat hairline app */}
+          <div className="flex flex-col bg-white">
+            {/* Compact topbar with ⌘K Quick Jump */}
+            <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
+              <div className="flex items-center gap-2 rounded-full border border-line bg-[#f4f8ff] px-3 py-1.5 text-[11px] text-muted">
+                <Search className="size-3" aria-hidden />
+                <span>Jump to {activeMeta.label.toLowerCase()}, assistant, settings…</span>
+                <kbd className="ml-2 hidden rounded border border-line bg-white px-1 font-mono text-[9px] sm:inline">⌘K</kbd>
               </div>
-
               <div className="flex items-center gap-2">
-                <span className="hidden items-center gap-1.5 rounded-full bg-sky-50/80 px-3 py-1.5 text-xs text-muted sm:inline-flex">
-                  <Search className="size-3.5" aria-hidden /> Search inputs or care…
+                <span className="hidden rounded-full bg-sky-50 px-2.5 py-1 text-[10px] font-semibold text-sky-700 sm:inline-flex">
+                  Albo AI active
                 </span>
-                <div className="inline-flex rounded-full bg-sky-50 p-0.5 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => setIndicatorMode("complete")}
-                    className={cn(
-                      "rounded-full px-2.5 py-1 font-medium transition-colors",
-                      indicatorMode === "complete" ? "bg-sky-500 text-white shadow-sm" : "text-ink-soft hover:text-ink",
-                    )}
-                  >
-                    Complete
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIndicatorMode("limited")}
-                    className={cn(
-                      "rounded-full px-2.5 py-1 font-medium transition-colors",
-                      indicatorMode === "limited" ? "bg-sky-500 text-white shadow-sm" : "text-ink-soft hover:text-ink",
-                    )}
-                  >
-                    Limited
-                  </button>
-                </div>
+                <span className="grid size-7 place-items-center rounded-full bg-sky-100 text-[10px] font-semibold text-sky-700">
+                  {activeMeta.role.slice(0, 2).toUpperCase()}
+                </span>
               </div>
             </div>
 
-            {/* Mobile tab pills */}
-            <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1 md:hidden">
+            {/* Mobile workspace switcher */}
+            <div className="flex gap-1.5 overflow-x-auto border-b border-line px-4 py-2 md:hidden">
               {navItems.map(({ id, label }) => (
                 <button
                   key={id}
@@ -266,178 +241,298 @@ export function OrbitlyDashboardPreview() {
               ))}
             </div>
 
-            {/* Dynamic preview content */}
-            {tab === "overview" && (
-              <div key={`overview-${indicatorMode}`} className="animate-panel-enter mt-5 flex-1">
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-ink-soft">Preventive overview</span>
-                  <span className="inline-flex items-center gap-1 text-[11px] text-muted">
-                    <Info className="size-3 text-sky-500" aria-hidden /> Not a medical diagnosis
-                  </span>
+            {/* Edgeless Aurora Welcome Hero + Live 3D Albo Crystal Prism */}
+            <div className="relative overflow-hidden px-6 pb-4 pt-5">
+              <div
+                aria-hidden
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    "radial-gradient(ellipse 68% 90% at 82% 35%, rgba(56, 189, 248, 0.22) 0%, rgba(186, 230, 253, 0.14) 45%, rgba(255, 255, 255, 0) 78%), radial-gradient(ellipse 50% 75% at 15% 20%, rgba(14, 165, 233, 0.1) 0%, rgba(255, 255, 255, 0) 70%)",
+                }}
+              />
+              <div className="relative z-10 flex items-center justify-between gap-4">
+                <div className="max-w-md">
+                  <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-700">
+                    <span className="size-1.5 rounded-full bg-low" aria-hidden />
+                    {tab === "wellbeing" && "Citizen Preventive Hub · Consented data only"}
+                    {tab === "care_desk" && "Verified Provider · Assigned consenting citizens"}
+                    {tab === "clinic_hub" && "Demo Hills Health Centre · Admin-verified"}
+                    {tab === "command" && "Platform Creator · Zero personal health record access"}
+                  </p>
+                  <h3 className="mt-1 font-[var(--font-display)] text-lg font-bold tracking-tight text-ink sm:text-xl">
+                    {tab === "wellbeing" && "Good evening — stay ahead of daily health"}
+                    {tab === "care_desk" && "Care Desk — assigned preventive panel"}
+                    {tab === "clinic_hub" && "Clinic Hub — staff, QR check-in & area signals"}
+                    {tab === "command" && "Platform Command — governance & compliance"}
+                  </h3>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Link
+                      href={
+                        tab === "wellbeing"
+                          ? "/dashboard"
+                          : tab === "care_desk"
+                            ? "/provider"
+                            : tab === "clinic_hub"
+                              ? "/facility"
+                              : "/admin"
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-full bg-sky-500 px-3.5 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-sky-600"
+                    >
+                      Open {activeMeta.label} <ArrowUpRight className="size-3" aria-hidden />
+                    </Link>
+                    {tab === "wellbeing" && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1.5 text-[11px] font-medium text-ink-soft">
+                        <QrCode className="size-3 text-sky-600" aria-hidden /> Scan clinic QR
+                      </span>
+                    )}
+                    {tab === "clinic_hub" && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1.5 text-[11px] font-medium text-ink-soft">
+                        <QrCode className="size-3 text-sky-600" aria-hidden /> ALBO-DHHC-4821
+                      </span>
+                    )}
+                  </div>
                 </div>
+                <Albo3DCube variant={tab === "command" ? "admin" : "clinic"} className="hidden scale-75 sm:grid" />
+              </div>
+            </div>
 
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  {/* Stat 1: Indicator */}
-                  <div className="rounded-2xl bg-sky-50/60 p-3.5">
-                    <p className="text-[11px] font-medium text-muted">Lifestyle indicator</p>
-                    {indicatorMode === "complete" ? (
-                      <p className="mt-1 flex items-center gap-1.5 text-lg font-bold text-ink">
+            {/* Full-scale Architectural Hairline KPI Strip + Rich Live Workspace Visuals */}
+            <div key={tab} className="animate-panel-enter flex-1 border-t border-line px-6 py-5">
+              {tab === "wellbeing" && (
+                <div className="space-y-5">
+                  {/* Row 1: 4-column hairline KPI strip */}
+                  <div className="grid grid-cols-2 divide-x divide-line border-b border-line pb-4 sm:grid-cols-4">
+                    <div className="pr-3">
+                      <p className="text-[11px] font-medium text-muted">Preventive indicator</p>
+                      <p className="mt-1 flex items-center gap-1.5 font-[var(--font-display)] text-xl font-bold text-ink">
                         <CheckCircle2 className="size-4 text-low" aria-hidden /> Low
                       </p>
-                    ) : (
-                      <p className="mt-1 flex items-center gap-1.5 text-lg font-bold text-ink">
-                        <ShieldAlert className="size-4 text-sky-600" aria-hidden /> Limited
-                      </p>
-                    )}
-                    <p className="text-[10px] text-muted">
-                      {indicatorMode === "complete" ? "rules-v1.0.0 · 4/4 fresh" : "Missing input · safe fallback"}
-                    </p>
-                    <MiniBars values={BAR_SERIES.freshness} />
+                      <p className="text-[10px] text-muted">4/4 inputs fresh</p>
+                    </div>
+                    <div className="px-3">
+                      <p className="text-[11px] font-medium text-muted">Weekly activity</p>
+                      <p className="mt-1 font-[var(--font-display)] text-xl font-bold text-ink">165 min</p>
+                      <p className="text-[10px] text-sky-600">+18% vs last month</p>
+                    </div>
+                    <div className="px-3">
+                      <p className="text-[11px] font-medium text-muted">Average sleep</p>
+                      <p className="mt-1 font-[var(--font-display)] text-xl font-bold text-ink">7.4 hrs</p>
+                      <p className="text-[10px] text-muted">Within healthy range</p>
+                    </div>
+                    <div className="pl-3">
+                      <p className="text-[11px] font-medium text-muted">Area advisory</p>
+                      <p className="mt-1 font-[var(--font-display)] text-xl font-bold text-sky-700">Watch</p>
+                      <p className="text-[10px] text-muted">Demo District East</p>
+                    </div>
                   </div>
 
-                  {/* Stat 2: Weekly activity */}
-                  <div className="rounded-2xl bg-sky-50/60 p-3.5">
-                    <p className="text-[11px] font-medium text-muted">Weekly activity</p>
-                    <p className="mt-1 text-lg font-bold text-ink">165 min</p>
-                    <p className="text-[10px] text-sky-600">+18% vs last month</p>
-                    <MiniBars values={BAR_SERIES.activity} />
-                  </div>
+                  {/* Row 2: 3D Weekly Activity Ribbon + 3D Lifestyle Readiness Crystal Torus */}
+                  <div className="grid gap-6 sm:grid-cols-[1.35fr_1fr]">
+                    <div className="sm:border-r sm:border-line sm:pr-6">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-ink">Weekly activity cadence</span>
+                        <span className="font-mono text-[11px] text-sky-600">165 / 150 min goal</span>
+                      </div>
+                      <div className="animate-ribbon-breathe mt-3">
+                        <svg viewBox="0 0 280 80" fill="none" className="h-20 w-full overflow-visible">
+                          <defs>
+                            <linearGradient id="previewRibbon" x1="0" y1="0" x2="280" y2="80" gradientUnits="userSpaceOnUse">
+                              <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.45" />
+                              <stop offset="100%" stopColor="#0284c7" stopOpacity="0.06" />
+                            </linearGradient>
+                          </defs>
+                          <path
+                            d="M4 50 C44 18, 82 22, 122 38 C164 56, 204 12, 244 26 C260 32, 270 22, 276 16"
+                            stroke="#bae6fd"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d="M4 58 C44 26, 82 30, 122 46 C164 64, 204 20, 244 34 C260 40, 270 30, 276 24 L276 76 L4 76 Z"
+                            fill="url(#previewRibbon)"
+                          />
+                          <path
+                            d="M4 58 C44 26, 82 30, 122 46 C164 64, 204 20, 244 34 C260 40, 270 30, 276 24"
+                            stroke="#0ea5e9"
+                            strokeWidth="3"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d="M4 58 C44 26, 82 30, 122 46 C164 64, 204 20, 244 34 C260 40, 270 30, 276 24"
+                            pathLength={100}
+                            stroke="#ffffff"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeDasharray="16 84"
+                            className="animate-ribbon-sheen"
+                          />
+                        </svg>
+                      </div>
+                      <div className="mt-1 flex justify-between font-mono text-[10px] text-muted">
+                        <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+                      </div>
+                    </div>
 
-                  {/* Stat 3: Sleep average */}
-                  <div className="rounded-2xl bg-sky-50/60 p-3.5">
-                    <p className="text-[11px] font-medium text-muted">Average sleep</p>
-                    <p className="mt-1 text-lg font-bold text-ink">7.4 hrs</p>
-                    <p className="text-[10px] text-muted">28 days left fresh</p>
-                    <MiniBars values={BAR_SERIES.sleep} />
-                  </div>
-
-                  {/* Stat 4: Verified care */}
-                  <div className="rounded-2xl bg-sky-50/60 p-3.5">
-                    <p className="text-[11px] font-medium text-muted">Nearest care</p>
-                    <p className="mt-1 text-lg font-bold text-ink">1.8 km</p>
-                    <p className="text-[10px] text-sky-600">Gasabo Health Center</p>
-                    <MiniBars values={BAR_SERIES.care} />
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <p className="text-xs font-semibold text-ink">Lifestyle readiness</p>
+                        <p className="mt-1 text-[11px] text-muted">All 4 preventive inputs are fresh &amp; verified.</p>
+                        <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-2.5 py-1 text-[10px] font-semibold text-sky-700">
+                          Not a medical diagnosis
+                        </span>
+                      </div>
+                      <div className="relative grid size-24 shrink-0 place-items-center">
+                        <svg viewBox="0 0 110 110" className="size-full -rotate-90">
+                          <circle cx="55" cy="55" r="40" fill="none" stroke="#e0f2fe" strokeWidth="10" />
+                          <circle
+                            cx="55"
+                            cy="55"
+                            r="40"
+                            fill="none"
+                            stroke="#0ea5e9"
+                            strokeWidth="10"
+                            strokeLinecap="round"
+                            strokeDasharray="252"
+                            strokeDashoffset="30"
+                          />
+                          <circle
+                            cx="55"
+                            cy="55"
+                            r="40"
+                            fill="none"
+                            stroke="#ffffff"
+                            strokeWidth="4"
+                            strokeLinecap="round"
+                            strokeDasharray="22 230"
+                            className="animate-torus-orbit"
+                          />
+                        </svg>
+                        <span className="absolute font-[var(--font-display)] text-base font-bold text-ink">88%</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {tab === "inputs" && (
-              <div key="inputs" className="animate-panel-enter mt-5 grid flex-1 gap-3 sm:grid-cols-2">
-                {[
-                  { label: "Physical activity", value: "165 min/week", freshness: "28 days left" },
-                  { label: "Tobacco status", value: "Never", freshness: "28 days left" },
-                  { label: "Average sleep", value: "7.4 hours/day", freshness: "26 days left" },
-                  { label: "Fruit & veg servings", value: "4 servings/day", freshness: "22 days left" },
-                ].map((item) => (
-                  <div
-                    key={item.label}
-                    className="flex items-center justify-between rounded-2xl bg-sky-50/60 p-4"
-                  >
-                    <div>
-                      <p className="text-xs text-muted">{item.label}</p>
-                      <p className="mt-1 text-base font-semibold text-ink">{item.value}</p>
+              {tab === "care_desk" && (
+                <div className="space-y-5">
+                  <div className="grid grid-cols-3 divide-x divide-line border-b border-line pb-4">
+                    <div className="pr-4">
+                      <p className="text-[11px] text-muted">Assigned citizens</p>
+                      <p className="mt-1 font-[var(--font-display)] text-2xl font-bold text-ink">3</p>
+                      <p className="text-[10px] text-muted">Explicitly citizen-confirmed</p>
                     </div>
-                    <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-medium text-sky-600 shadow-xs">
-                      {item.freshness}
-                    </span>
+                    <div className="px-4">
+                      <p className="text-[11px] text-muted">Regional advisories</p>
+                      <p className="mt-1 font-[var(--font-display)] text-2xl font-bold text-sky-700">2</p>
+                      <p className="text-[10px] text-muted">Watch &amp; elevated districts</p>
+                    </div>
+                    <div className="pl-4">
+                      <p className="text-[11px] text-muted">Clinical assistant</p>
+                      <p className="mt-1 font-[var(--font-display)] text-xl font-bold text-ink">Ready</p>
+                      <p className="text-[10px] text-muted">Non-diagnostic follow-up prep</p>
+                    </div>
                   </div>
-                ))}
-              </div>
-            )}
-
-            {tab === "consent" && (
-              <div key="consent" className="animate-panel-enter mt-5 flex-1 space-y-2.5">
-                <p className="text-xs text-muted">Toggle any purpose below to test Albo&apos;s consent-first design:</p>
-                {(
-                  [
-                    { key: "inputs", label: "Store self-reported lifestyle inputs", note: "Required for personal history" },
-                    { key: "risk", label: "Calculate explainable preventive indicators", note: "Deterministic rules-v1.0.0" },
-                    { key: "alerts", label: "Send external reminders (email/SMS)", note: "Optional · off by default" },
-                  ] as const
-                ).map((item) => {
-                  const on = consents[item.key];
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      onClick={() => setConsents((c) => ({ ...c, [item.key]: !c[item.key] }))}
-                      className="flex w-full items-center justify-between gap-3 rounded-2xl bg-sky-50/60 px-4 py-3 text-left transition-colors hover:bg-sky-100/60"
-                    >
-                      <div>
-                        <p className="text-sm font-medium text-ink">{item.label}</p>
-                        <p className="text-xs text-muted">{item.note}</p>
+                  <div className="divide-y divide-line">
+                    {[
+                      { name: "Synthetic Citizen A", area: "Demo District North", level: "Moderate", scopes: "Inputs · Indicators · Follow-ups" },
+                      { name: "Synthetic Citizen B", area: "Demo District East", level: "Low", scopes: "Inputs · Indicators" },
+                    ].map((row) => (
+                      <div key={row.name} className="flex items-center justify-between py-2.5 text-xs">
+                        <div>
+                          <p className="font-semibold text-ink">{row.name}</p>
+                          <p className="text-[11px] text-muted">{row.area} · {row.scopes}</p>
+                        </div>
+                        <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
+                          {row.level}
+                        </span>
                       </div>
-                      <span
-                        className={cn(
-                          "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors",
-                          on ? "bg-sky-500" : "bg-sky-200",
-                        )}
-                      >
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {tab === "clinic_hub" && (
+                <div className="space-y-5">
+                  <div className="grid grid-cols-3 divide-x divide-line border-b border-line pb-4">
+                    <div className="pr-4">
+                      <p className="text-[11px] text-muted">Registered staff</p>
+                      <p className="mt-1 font-[var(--font-display)] text-2xl font-bold text-ink">2</p>
+                      <p className="text-[10px] text-muted">One-time credential onboarding</p>
+                    </div>
+                    <div className="px-4">
+                      <p className="text-[11px] text-muted">CSV batch intake</p>
+                      <p className="mt-1 font-[var(--font-display)] text-2xl font-bold text-sky-700">Zero PII</p>
+                      <p className="text-[10px] text-muted">Anonymized area counts only</p>
+                    </div>
+                    <div className="pl-4">
+                      <p className="text-[11px] text-muted">Clinic QR code</p>
+                      <p className="mt-1 font-mono text-base font-bold text-sky-700">ALBO-DHHC-4821</p>
+                      <p className="text-[10px] text-muted">Reception check-in active</p>
+                    </div>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="border-l-2 border-sky-500 bg-sky-50/50 px-3.5 py-2.5 text-xs">
+                      <p className="font-semibold text-ink">Recent area submissions</p>
+                      <p className="mt-1 text-ink-soft">Demo District East · Malaria / vector-borne (+14)</p>
+                      <p className="mt-0.5 text-ink-soft">Demo District North · Respiratory / air-quality (+9)</p>
+                    </div>
+                    <div className="border-l-2 border-sky-300 bg-sky-50/30 px-3.5 py-2.5 text-xs">
+                      <p className="font-semibold text-ink">Metadata-only staff activity</p>
+                      <p className="mt-1 text-ink-soft">Citizen scanned clinic QR → connected to Nurse A</p>
+                      <p className="mt-0.5 text-ink-soft">Dr. Clinician D signed in · 0 PHI exposed</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {tab === "command" && (
+                <div className="space-y-5">
+                  <div className="grid grid-cols-3 divide-x divide-line border-b border-line pb-4">
+                    <div className="pr-4">
+                      <p className="text-[11px] text-muted">Organizations</p>
+                      <p className="mt-1 font-[var(--font-display)] text-2xl font-bold text-ink">3</p>
+                      <p className="text-[10px] text-muted">Verified clinics &amp; hospitals</p>
+                    </div>
+                    <div className="px-4">
+                      <p className="text-[11px] text-muted">Feature switches</p>
+                      <p className="mt-1 font-[var(--font-display)] text-2xl font-bold text-sky-700">Live</p>
+                      <p className="text-[10px] text-muted">Instant platform kill switches</p>
+                    </div>
+                    <div className="pl-4">
+                      <p className="text-[11px] text-muted">Privacy boundary</p>
+                      <p className="mt-1 font-[var(--font-display)] text-base font-bold text-ink">Law N° 058/2021</p>
+                      <p className="text-[10px] text-muted">Zero citizen health-record access</p>
+                    </div>
+                  </div>
+                  <div className="divide-y divide-line text-xs">
+                    {[
+                      { event: "admin.organization.registered", detail: "Demo Hills Health Centre · 1-time official credentials issued", outcome: "allowed" },
+                      { event: "admin.health_record_access_attempt", detail: "Blocked by Law N° 058/2021 separation wall", outcome: "denied" },
+                    ].map((ev) => (
+                      <div key={ev.event} className="flex items-center justify-between py-2.5">
+                        <div>
+                          <p className="font-mono font-semibold text-ink">{ev.event}</p>
+                          <p className="text-[11px] text-muted">{ev.detail}</p>
+                        </div>
                         <span
                           className={cn(
-                            "inline-block size-4 rounded-full bg-white shadow transition-transform",
-                            on ? "translate-x-6" : "translate-x-1",
+                            "rounded-full px-2.5 py-0.5 text-[10px] font-semibold",
+                            ev.outcome === "allowed" ? "bg-low-bg text-low" : "bg-high-bg text-high",
                           )}
-                        />
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {tab === "care" && (
-              <div key="care" className="animate-panel-enter mt-5 grid flex-1 gap-3 sm:grid-cols-2">
-                {[
-                  { name: "Gasabo Health Center", area: "Kigali · Preventive screening", dist: "1.8 km", verified: "Verified registry" },
-                  { name: "Nyarugenge Community Clinic", area: "Kigali · Primary care", dist: "3.2 km", verified: "Verified registry" },
-                ].map((f) => (
-                  <div key={f.name} className="flex flex-col justify-between rounded-2xl bg-sky-50/60 p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-semibold text-ink">{f.name}</p>
-                        <p className="text-xs text-muted">{f.area}</p>
+                        >
+                          {ev.outcome}
+                        </span>
                       </div>
-                      <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-sky-600">
-                        {f.dist}
-                      </span>
-                    </div>
-                    <div className="mt-4 flex items-center justify-between pt-2.5 text-xs">
-                      <span className="text-muted">{f.verified}</span>
-                      <Link href="/care" className="inline-flex items-center gap-0.5 font-medium text-sky-600 hover:underline">
-                        Open Find Care <ArrowUpRight className="size-3.5" aria-hidden />
-                      </Link>
-                    </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-function MiniBars({ values }: { values: number[] }) {
-  return (
-    <div className="mt-3 flex h-12 items-end gap-1" aria-hidden>
-      {values.map((v, idx) => (
-        <span
-          key={idx}
-          style={{
-            height: `${v}%`,
-            animationDelay: `${idx * 140}ms`,
-          }}
-          className={cn(
-            "animate-bar-breathe flex-1 rounded-t-sm transition-all",
-            idx >= values.length - 3
-              ? "bg-gradient-to-t from-sky-600 to-sky-400"
-              : "bg-sky-200/90",
-          )}
-        />
-      ))}
     </div>
   );
 }

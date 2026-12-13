@@ -206,10 +206,10 @@ export default function SignUpPage() {
           <button
             type="submit"
             disabled={pending}
-            className="inline-flex h-12 min-w-[180px] items-center justify-between gap-4 rounded-full bg-sky-500 pr-2 pl-6 text-sm font-semibold text-white shadow-[0_14px_30px_-8px_rgba(14,165,233,0.65)] transition-all hover:-translate-y-0.5 hover:bg-sky-600 disabled:pointer-events-none disabled:opacity-50"
+            className="group inline-flex h-12 min-w-[180px] items-center justify-between gap-4 rounded-full bg-sky-500 pr-2 pl-6 text-sm font-semibold text-white shadow-[0_14px_30px_-8px_rgba(14,165,233,0.65)] transition-all duration-200 ease-[var(--ease-snappy)] hover:-translate-y-0.5 hover:bg-sky-600 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
           >
             <span>{pending ? "Creating…" : "Sign Up"}</span>
-            <span className="grid size-8 place-items-center rounded-full bg-white/20">
+            <span className="grid size-8 place-items-center rounded-full bg-white/20 transition-transform duration-200 group-hover:translate-x-0.5">
               <ArrowRight className="size-4" aria-hidden />
             </span>
           </button>
