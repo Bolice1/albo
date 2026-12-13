@@ -415,6 +415,20 @@ When making or resolving a decision:
   - Refreshing the browser clears in-memory tokens by design (`SECURITY.md` §8.3), preventing web-storage token exfiltration until an HTTP-only BFF session layer is introduced if desired later.
 - **Related documents:** [UI_UX.md](../02-architecture-and-engineering/UI_UX.md) §17, [SECURITY.md](../03-security-and-privacy/SECURITY.md) §8.3, [PROJECT_STATUS.md](../PROJECT_STATUS.md) §8–10
 
+### ADR-026 — Cross-platform iOS & Android mobile client with React Native / Expo (`../albo-mobile/`)
+
+- **Status:** Proposed (synthetic preview matching web `frontend/` contracts; live `/api/v1` binding follows web integration)
+- **Date:** 2026-12-13
+- **Deciders / Owner:** Product, Architecture, Mobile & Security/Privacy Team (Apex Phantoms)
+- **Context:** Albo must run natively on both **iOS** and **Android** (including local testing in Android Studio emulators and physical phones via Expo Go) while maintaining 100% behavioral, privacy, and visual parity with the Next.js web platform across all 4 roles (`Wellbeing`, `Care Desk`, `Clinic Hub`, `Command`), Clinic QR Check-In (`ADR-024`), and Role-Aware Albo AI (`ADR-023`).
+- **Decision:**
+  1. **React Native + Expo (TypeScript) in sibling repository `albo-mobile/`:** Adopt Expo SDK (managed workflow with TypeScript) in a dedicated sibling folder (`../albo-mobile/`) for a single cross-platform iOS and Android codebase sharing Albo's exact design tokens, domain types, safety guardrails (`FR-024`), and `/api/v1` contract.
+  2. **Role & privacy parity:** Enforce the exact same role boundaries as `frontend/`—citizen-only self-registration (`FR-046`), explicit consent scopes, zero-PII CSV validation (`FR-044`), metadata-only facility staff monitoring (`FR-043`), and strict Rwanda Law N° 058/2021 admin health-record isolation (`FR-035`).
+  3. **Synthetic-first development (`AGENTS.md` Rule 8–9):** Default to an in-memory synthetic store until production backend auth & endpoints are wired.
+- **Consequences:**
+  - Developers can run Albo natively in Android Studio (`npx expo start --android`) and on iOS/Android devices via Expo Go (`npx expo start`) without maintaining separate Swift and Kotlin codebases.
+- **Related documents:** [DECISIONS.md](./DECISIONS.md) ADR-021–ADR-025, [REQUIREMENTS.md](../01-project-foundation/REQUIREMENTS.md) FR-035–FR-046
+
 ---
 
 ## 4. Remaining open decisions register (`OPEN-006` to `OPEN-013` — post-Slice 1 & pre-production gates)

@@ -178,11 +178,11 @@ export default function SignInPage() {
             type="submit"
             disabled={pending}
             className={cn(
-              "inline-flex h-12 min-w-[175px] items-center justify-between gap-4 rounded-full bg-sky-500 pr-2 pl-6 text-sm font-semibold text-white shadow-[0_14px_30px_-8px_rgba(14,165,233,0.65)] transition-all hover:-translate-y-0.5 hover:bg-sky-600 disabled:pointer-events-none disabled:opacity-50",
+              "group inline-flex h-12 min-w-[175px] items-center justify-between gap-4 rounded-full bg-sky-500 pr-2 pl-6 text-sm font-semibold text-white shadow-[0_14px_30px_-8px_rgba(14,165,233,0.65)] transition-all duration-200 ease-[var(--ease-snappy)] hover:-translate-y-0.5 hover:bg-sky-600 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50",
             )}
           >
             <span>{pending ? "Signing in…" : "Sign In"}</span>
-            <span className="grid size-8 place-items-center rounded-full bg-white/20">
+            <span className="grid size-8 place-items-center rounded-full bg-white/20 transition-transform duration-200 group-hover:translate-x-0.5">
               <ArrowRight className="size-4" aria-hidden />
             </span>
           </button>
@@ -193,28 +193,28 @@ export default function SignInPage() {
             <button
               type="button"
               onClick={() => fillDemo("citizen")}
-              className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-3 py-1.5 font-medium text-sky-600 transition-colors hover:bg-sky-100"
+              className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-3 py-1.5 font-medium text-sky-600 transition-all duration-200 hover:-translate-y-0.5 hover:bg-sky-100 active:scale-95"
             >
               <UserRound className="size-3" aria-hidden /> Citizen
             </button>
             <button
               type="button"
               onClick={() => fillDemo("provider")}
-              className="inline-flex items-center gap-1 rounded-full bg-sky-50/70 px-3 py-1.5 font-medium text-sky-700 transition-colors hover:bg-sky-100"
+              className="inline-flex items-center gap-1 rounded-full bg-sky-50/70 px-3 py-1.5 font-medium text-sky-700 transition-all duration-200 hover:-translate-y-0.5 hover:bg-sky-100 active:scale-95"
             >
               <Stethoscope className="size-3" aria-hidden /> Provider
             </button>
             <button
               type="button"
               onClick={() => fillDemo("facility")}
-              className="inline-flex items-center gap-1 rounded-full bg-sky-50/70 px-3 py-1.5 font-medium text-sky-800 transition-colors hover:bg-sky-100"
+              className="inline-flex items-center gap-1 rounded-full bg-sky-50/70 px-3 py-1.5 font-medium text-sky-800 transition-all duration-200 hover:-translate-y-0.5 hover:bg-sky-100 active:scale-95"
             >
               <Building2 className="size-3" aria-hidden /> Clinic
             </button>
             <button
               type="button"
               onClick={() => fillDemo("admin")}
-              className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-3 py-1.5 font-medium text-ink transition-colors hover:bg-sky-100"
+              className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-3 py-1.5 font-medium text-ink transition-all duration-200 hover:-translate-y-0.5 hover:bg-sky-100 active:scale-95"
             >
               <Shield className="size-3" aria-hidden /> Admin
             </button>
