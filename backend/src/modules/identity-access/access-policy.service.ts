@@ -21,6 +21,7 @@ import {
 import { PrismaService } from '@database/prisma.service';
 import { AuditService } from '@modules/audit/audit.service';
 import { ConsentService } from '@modules/consent/consent.service';
+import { GovernanceGateService } from './governance-gate.service';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -50,6 +51,7 @@ export class AccessPolicyService {
     private readonly prisma: PrismaService,
     private readonly consentService: ConsentService,
     private readonly auditService: AuditService,
+    private readonly governanceGate: GovernanceGateService,
   ) {}
 
   /**
@@ -117,7 +119,7 @@ export class AccessPolicyService {
       requiredConsentPurpose = 'provider_data_sharing',
     } = input;
 
-    if (!this.config.featureProviderPortalEnabled) {
+    if (!(await this.governanceGate.isFeatureEnabled('provider_portal'))) {
       await this.auditService.record({
         actorId: principal.userAccountId,
         actorType: ActorType.user,

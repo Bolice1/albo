@@ -99,6 +99,9 @@ import type {
   Report,
   RiskAssessment,
   TrendSeries,
+  GovernanceOverview,
+  GovernanceSignoff,
+  UpdateGovernanceSignoffInput,
 } from "./types";
 
 export interface NewHealthInput {
@@ -229,6 +232,8 @@ export interface AlboApi {
   adminUpdateRuleVersionStatus(ruleId: string, status: AdminRuleVersion["status"]): Promise<AdminRuleVersion>;
   adminListAuditEvents(): Promise<AdminAuditEvent[]>;
   adminTriggerEnvironmentIngest(areaCode?: string): Promise<{ ingested: number; area_count: number; triggered_at: string }>;
+  adminListGovernanceSignoffs(): Promise<GovernanceOverview>;
+  adminUpdateGovernanceSignoff(code: string, input: UpdateGovernanceSignoffInput): Promise<GovernanceSignoff>;
 }
 
 export const ASSISTANT_MAX_CHARS = 1000;
@@ -1551,6 +1556,82 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
       });
       return { ingested: 10, area_count: 5, triggered_at };
     },
+    async adminListGovernanceSignoffs() {
+      await wait();
+      requireAdmin();
+      const now = new Date().toISOString();
+      const signoffs: GovernanceSignoff[] = [
+        {
+          id: "gov-open-006",
+          code: "OPEN-006",
+          title: "Clinical reviewers & Rwanda emergency / self-harm escalation directory (FR-024)",
+          category: "clinical_safety",
+          description: "Clinical sign-off on production scoring rules and verified Rwanda emergency/crisis contacts.",
+          status: "pending",
+          required_for_features: ["checkins", "assistant"],
+          reviewer_name: null,
+          reviewer_role: null,
+          reviewer_org: null,
+          evidence_reference: null,
+          notes: null,
+          approved_at: null,
+          approved_by_account_id: null,
+          revoked_at: null,
+          updated_at: now,
+        },
+        {
+          id: "gov-open-007",
+          code: "OPEN-007",
+          title: "Rwanda Law N° 058/2021 compliance, NCSA registration & hosting residency",
+          category: "legal_privacy",
+          description: "Legal controller, DPO, NCSA registration, final consent wording, and hosting residency.",
+          status: "pending",
+          required_for_features: ["checkins", "assistant", "provider_portal", "regional_advisories"],
+          reviewer_name: null,
+          reviewer_role: null,
+          reviewer_org: null,
+          evidence_reference: null,
+          notes: null,
+          approved_at: null,
+          approved_by_account_id: null,
+          revoked_at: null,
+          updated_at: now,
+        },
+      ];
+      return {
+        governance_enforced: false,
+        signoffs,
+        feature_readiness: [
+          { feature_key: "checkins", env_enabled: db.features.checkins, db_enabled: db.features.checkins, effective_enabled: db.features.checkins, all_signoffs_approved: false, blocking_signoff_codes: ["OPEN-006", "OPEN-007"] },
+          { feature_key: "assistant", env_enabled: db.features.assistant, db_enabled: db.features.assistant, effective_enabled: db.features.assistant, all_signoffs_approved: false, blocking_signoff_codes: ["OPEN-006", "OPEN-007"] },
+          { feature_key: "provider_portal", env_enabled: db.features.provider_portal, db_enabled: db.features.provider_portal, effective_enabled: db.features.provider_portal, all_signoffs_approved: false, blocking_signoff_codes: ["OPEN-007"] },
+          { feature_key: "regional_advisories", env_enabled: db.features.later_previews, db_enabled: db.features.later_previews, effective_enabled: db.features.later_previews, all_signoffs_approved: false, blocking_signoff_codes: ["OPEN-007"] },
+        ],
+      };
+    },
+    async adminUpdateGovernanceSignoff(code, input) {
+      await wait();
+      requireAdmin();
+      const now = new Date().toISOString();
+      return {
+        id: `gov-${code.toLowerCase()}`,
+        code,
+        title: code,
+        category: "clinical_safety",
+        description: "Mock governance gate",
+        status: input.status,
+        required_for_features: ["provider_portal"],
+        reviewer_name: input.reviewer_name ?? null,
+        reviewer_role: input.reviewer_role ?? null,
+        reviewer_org: input.reviewer_org ?? null,
+        evidence_reference: input.evidence_reference ?? null,
+        notes: input.notes ?? null,
+        approved_at: input.status === "approved" ? now : null,
+        approved_by_account_id: input.status === "approved" ? "mock-admin" : null,
+        revoked_at: input.status === "revoked" ? now : null,
+        updated_at: now,
+      };
+    },
   };
 
   /** Stage 1 template assistant (AI_ASSISTANT §9): deterministic screening, then templates. */
@@ -2020,7 +2101,19 @@ export function createLiveApi(baseUrl: string): AlboApi {
       return request("/me/notification-preferences", { method: "PATCH", body: JSON.stringify(i) });
     },
 
-    setFeature: notYet("Feature toggles"),
+    async setFeature(flag, enabled) {
+      const live = await request<Partial<FeatureFlags>>(`/admin/features/${encodeURIComponent(flag)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ enabled }),
+      });
+      return {
+        checkins: Boolean(live?.checkins),
+        assistant: Boolean(live?.assistant),
+        provider_portal: Boolean(live?.provider_portal),
+        consultations: Boolean(live?.consultations),
+        later_previews: Boolean(live?.later_previews),
+      };
+    },
 
     async listCheckIns() {
       const rows = asArray<Record<string, unknown>>(await request("/me/check-ins"));
@@ -2379,6 +2472,17 @@ export function createLiveApi(baseUrl: string): AlboApi {
         area_count: 1,
         triggered_at: res?.fetched_at ?? new Date().toISOString(),
       };
+    },
+
+    async adminListGovernanceSignoffs() {
+      return request<GovernanceOverview>("/admin/governance-signoffs");
+    },
+
+    async adminUpdateGovernanceSignoff(code, input) {
+      return request<GovernanceSignoff>(`/admin/governance-signoffs/${encodeURIComponent(code)}`, {
+        method: "PATCH",
+        body: JSON.stringify(input),
+      });
     },
   };
 }

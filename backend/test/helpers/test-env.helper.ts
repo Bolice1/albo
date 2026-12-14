@@ -22,6 +22,7 @@ export const SYNTHETIC_TEST_ENV = {
   FEATURE_CHECKINS_ENABLED: 'false',
   FEATURE_REGIONAL_ADVISORIES_ENABLED: 'false',
   REGIONAL_K_ANONYMITY_THRESHOLD: '5',
+  GOVERNANCE_ENFORCE_SIGNOFFS: 'false',
   APPROVED_RISK_RULE_VERSIONS: 'lifestyle_ncd_preventive:rules-v1.0.0',
 } as const;
 
@@ -90,7 +91,9 @@ export async function resetTestDatabase(prisma: PrismaClient): Promise<void> {
       "user_profiles",
       "user_accounts",
       "identity_subjects",
-      "audit_events"
+      "audit_events",
+      "runtime_feature_flags",
+      "governance_signoffs"
     RESTART IDENTITY CASCADE;
   `);
 }

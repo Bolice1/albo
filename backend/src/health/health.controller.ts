@@ -1,11 +1,14 @@
 import { Controller, Get } from '@nestjs/common';
-import { AppConfigService } from '@config/app-config.service';
 import { Public } from '@common/decorators/public.decorator';
 import { DependencyUnavailableException, ErrorDetail } from '@common/errors/app.exception';
 import { PrismaService } from '@database/prisma.service';
 import { RedisService } from '@database/redis.service';
 import { AiServiceClient } from '@integrations/ai-service/ai-service.client';
 import { ObjectStorageService } from '@integrations/storage/object-storage.service';
+import {
+  EffectiveRuntimeFeatures,
+  GovernanceGateService,
+} from '@modules/identity-access/governance-gate.service';
 
 export interface LivenessPayload {
   status: 'ok';
@@ -23,28 +26,16 @@ export interface ReadinessPayload {
   };
 }
 
-export interface RuntimeFeaturesPayload {
-  checkins: boolean;
-  assistant: boolean;
-  provider_portal: boolean;
-  consultations: boolean;
-  later_previews: boolean;
-}
+export type RuntimeFeaturesPayload = EffectiveRuntimeFeatures;
 
 @Public()
 @Controller('features')
 export class FeaturesController {
-  constructor(private readonly config: AppConfigService) {}
+  constructor(private readonly governanceGateService: GovernanceGateService) {}
 
   @Get()
-  getFeatures(): RuntimeFeaturesPayload {
-    return {
-      checkins: this.config.featureCheckinsEnabled,
-      assistant: this.config.featureAssistantEnabled,
-      provider_portal: this.config.featureProviderPortalEnabled,
-      consultations: this.config.featureProviderPortalEnabled,
-      later_previews: this.config.featureRegionalAdvisoriesEnabled,
-    };
+  async getFeatures(): Promise<RuntimeFeaturesPayload> {
+    return this.governanceGateService.getEffectiveFeatures();
   }
 }
 

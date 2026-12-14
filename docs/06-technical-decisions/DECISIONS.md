@@ -449,6 +449,20 @@ When making or resolving a decision:
 
 ---
 
+### ADR-028 — Enforceable Clinical, Legal & Public-Health Sign-Off Gates (`OPEN-006`–`OPEN-013`) and Fail-Closed Feature Switches
+
+- **Status:** Accepted (Implemented 2026-12-14)
+- **Context:** Gated modules (`checkins`, `assistant`, `provider_portal`, `regional_advisories`) must remain default-off in production until formal clinical review & Rwanda emergency directory (`OPEN-006`), Rwanda Law N° 058/2021 & NCSA compliance (`OPEN-007`), retention & withdrawal rules (`OPEN-008`), provider portal release scope (`OPEN-009`), Rwanda vendor contracts (`OPEN-010`), AI assistant stage selection (`OPEN-011`), production infrastructure (`OPEN-012`), and MoH/RBC public-health governance (`OPEN-013`) are formally approved with auditable evidence.
+- **Decision:**
+  1. Persist the 8 canonical `OPEN-006`–`OPEN-013` gates in `governance_signoffs` (seeded `pending` by `seedReferenceCatalogs`, never auto-approved) and database-backed runtime toggles in `runtime_feature_flags` (seeded `false`).
+  2. Enforce `GovernanceGateService` across `/api/v1/features`, `AccessPolicyService`, `AssistantService`, `HealthProfileService`, `FacilitiesCareService`, `ClinicPortalService`, and `RegionalAdvisoriesService`. In `NODE_ENV=production` (or when `GOVERNANCE_ENFORCE_SIGNOFFS=true`), a gated feature is active **only** if its environment kill switch is `true`, its database toggle is `true`, and **every** required `OPEN-006`–`OPEN-013` sign-off is `approved`.
+  3. Expose `platform_admin`-only endpoints `GET /api/v1/admin/governance-signoffs`, `PATCH /api/v1/admin/governance-signoffs/:code` (requiring `reviewer_name`, `reviewer_role`, and `evidence_reference` for approval; revoking any gate immediately auto-disables dependent features in the same transaction), and `PATCH /api/v1/admin/features/:featureKey` (rejecting enablement with `409 CONFLICT` if any required sign-off is unapproved, while always allowing immediate disablement). Every transition writes an immutable audit event.
+  4. Integrate the live sign-off register, blocking gate indicators, and reviewer evidence modal into the Admin Governance console (`frontend/src/app/admin/page.tsx`) and remove the `setFeature` placeholder in `createLiveApi`.
+- **Consequences:** Gated production features cannot be accidentally enabled without documented, auditable clinical, legal, and public-health sign-offs, and revoking any approval acts as an instant fail-closed kill switch.
+- **Related documents:** [API_DOCUMENTATION.md](../02-architecture-and-engineering/API_DOCUMENTATION.md) §8.8, [DATABASE_SCHEMA.md](../02-architecture-and-engineering/DATABASE_SCHEMA.md) §6.6, [PROJECT_STATUS.md](../PROJECT_STATUS.md) §8–10
+
+---
+
 ## 4. Remaining open decisions register (`OPEN-006` to `OPEN-013` — post-Slice 1 & pre-production gates)
 
 The Phase 1 foundation, toolchain, first vertical-slice, and production-hardening technical decisions (`OPEN-001` through `OPEN-005` plus contract and adapter alignments) are **resolved and recorded in `ADR-010` through `ADR-018` above**. The remaining operational, clinical, vendor, and regulatory decisions below apply before enabling gated modules in production or collecting live citizen data:

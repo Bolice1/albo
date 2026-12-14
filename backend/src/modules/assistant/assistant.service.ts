@@ -42,6 +42,7 @@ import {
   FacilityView,
 } from '@modules/facilities-care/facilities-care.service';
 import { AccessPolicyService } from '@modules/identity-access/access-policy.service';
+import { GovernanceGateService } from '@modules/identity-access/governance-gate.service';
 import { CreateAssistantConversationDto, SendAssistantMessageDto } from './dto/assistant.dto';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -104,13 +105,14 @@ export class AssistantService {
     private readonly auditService: AuditService,
     private readonly aiServiceClient: AiServiceClient,
     private readonly facilitiesCareService: FacilitiesCareService,
+    private readonly governanceGate: GovernanceGateService,
   ) {}
 
   async createConversation(
     principal: AuthenticatedPrincipal,
     dto: CreateAssistantConversationDto,
   ): Promise<AssistantConversationView> {
-    this.assertAssistantEnabled();
+    await this.assertAssistantEnabled();
     this.accessPolicy.assertCitizenSelf(principal);
 
     const consentRecord = await this.consentService.requireActiveConsent(
@@ -155,7 +157,7 @@ export class AssistantService {
     principal: AuthenticatedPrincipal,
     pagination: CursorPaginationQueryDto,
   ): Promise<PaginatedResult<AssistantConversationView>> {
-    this.assertAssistantEnabled();
+    await this.assertAssistantEnabled();
     this.accessPolicy.assertCitizenSelf(principal);
 
     const limit = Math.min(Math.max(1, pagination.limit ?? DEFAULT_PAGE_LIMIT), MAX_PAGE_LIMIT);
@@ -193,7 +195,7 @@ export class AssistantService {
     principal: AuthenticatedPrincipal,
     conversationId: string,
   ): Promise<AssistantConversationView> {
-    this.assertAssistantEnabled();
+    await this.assertAssistantEnabled();
     this.accessPolicy.assertCitizenSelf(principal);
 
     if (!UUID_REGEX.test(conversationId)) {
@@ -232,7 +234,7 @@ export class AssistantService {
     conversationId: string,
     dto: SendAssistantMessageDto,
   ): Promise<AssistantMessageResponseView> {
-    this.assertAssistantEnabled();
+    await this.assertAssistantEnabled();
     this.accessPolicy.assertCitizenSelf(principal);
 
     if (!UUID_REGEX.test(conversationId)) {
@@ -536,8 +538,8 @@ export class AssistantService {
     };
   }
 
-  private assertAssistantEnabled(): void {
-    if (!this.config.featureAssistantEnabled) {
+  private async assertAssistantEnabled(): Promise<void> {
+    if (!(await this.governanceGate.isFeatureEnabled('assistant'))) {
       throw new FeatureDisabledException(
         'The preventive AI assistant is currently disabled by platform governance.',
       );

@@ -37,6 +37,7 @@ import { AuditService } from '@modules/audit/audit.service';
 import { ConsentService } from '@modules/consent/consent.service';
 import { FacilitiesCareService } from '@modules/facilities-care/facilities-care.service';
 import { AccessPolicyService } from '@modules/identity-access/access-policy.service';
+import { GovernanceGateService } from '@modules/identity-access/governance-gate.service';
 import {
   CreateCheckInDto,
   CreateHealthInputDto,
@@ -94,6 +95,7 @@ export class HealthProfileService {
     private readonly auditService: AuditService,
     private readonly aiServiceClient: AiServiceClient,
     private readonly facilitiesCareService: FacilitiesCareService,
+    private readonly governanceGate: GovernanceGateService,
   ) {}
 
   async listHealthInputs(
@@ -328,7 +330,7 @@ export class HealthProfileService {
     principal: AuthenticatedPrincipal,
     pagination: CursorPaginationQueryDto,
   ): Promise<PaginatedResult<WellbeingCheckInView>> {
-    this.assertCheckInsFeatureEnabled();
+    await this.assertCheckInsFeatureEnabled();
     this.accessPolicy.assertCitizenSelf(principal);
 
     const limit = Math.min(Math.max(1, pagination.limit ?? DEFAULT_PAGE_LIMIT), MAX_PAGE_LIMIT);
@@ -354,7 +356,7 @@ export class HealthProfileService {
     principal: AuthenticatedPrincipal,
     dto: CreateCheckInDto,
   ): Promise<WellbeingCheckInView> {
-    this.assertCheckInsFeatureEnabled();
+    await this.assertCheckInsFeatureEnabled();
     this.accessPolicy.assertCitizenSelf(principal);
 
     const consentRecord = await this.consentService.requireActiveConsent(
@@ -500,8 +502,8 @@ export class HealthProfileService {
     );
   }
 
-  private assertCheckInsFeatureEnabled(): void {
-    if (!this.config.featureCheckinsEnabled) {
+  private async assertCheckInsFeatureEnabled(): Promise<void> {
+    if (!(await this.governanceGate.isFeatureEnabled('checkins'))) {
       throw new FeatureDisabledException(
         'Structured wellbeing check-ins are currently disabled by platform governance.',
       );

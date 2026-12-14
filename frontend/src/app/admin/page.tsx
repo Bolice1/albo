@@ -19,12 +19,14 @@ import {
   useAdminCreateAssignment,
   useAdminCreateOrganization,
   useAdminEndAssignment,
+  useAdminGovernanceSignoffs,
   useAdminOrganizations,
   useAdminRevokeRole,
   useAdminRuleVersions,
   useAdminToggleOrganizationStatus,
   useAdminTriggerEnvironmentIngest,
   useAdminUpdateAccountStatus,
+  useAdminUpdateGovernanceSignoff,
   useAdminUpdateRuleVersionStatus,
   useConsentPurposes,
   useFeatures,
@@ -37,6 +39,7 @@ import {
   type AppRole,
   type CreatedOrganizationResult,
   type FeatureFlags,
+  type GovernanceSignoff,
 } from "@/lib/api/types";
 import { registerDynamicMockFacility } from "@/lib/auth/auth";
 import { cn, formatDate, relativeTime } from "@/lib/format";
@@ -76,6 +79,16 @@ const STATUS_BADGE: Record<string, string> = {
   retired: "bg-neutral-bg text-neutral",
   allowed: "bg-low-bg text-low",
   denied: "bg-high-bg text-high",
+  approved: "bg-low-bg text-low",
+  pending: "bg-accent-50 text-accent-600",
+  revoked: "bg-high-bg text-high",
+};
+
+const GOVERNANCE_CATEGORY_LABEL: Record<string, string> = {
+  clinical_safety: "Clinical & Safety",
+  legal_privacy: "Law N° 058/2021 & Privacy",
+  public_health: "MoH / RBC Public Health",
+  operations_vendor: "Operations & Vendors",
 };
 
 export default function PlatformAdminPage() {
@@ -102,6 +115,7 @@ function AdminDashboardView() {
   const { data: purposes } = useConsentPurposes();
   const { data: auditEvents, isLoading: audLoading } = useAdminAuditEvents();
   const { data: features } = useFeatures();
+  const { data: governance } = useAdminGovernanceSignoffs();
 
   const updateStatus = useAdminUpdateAccountStatus();
   const assignRole = useAdminAssignRole();
@@ -110,6 +124,7 @@ function AdminDashboardView() {
   const toggleOrgStatus = useAdminToggleOrganizationStatus();
   const updateRuleStatus = useAdminUpdateRuleVersionStatus();
   const setFeature = useSetFeature();
+  const updateSignoff = useAdminUpdateGovernanceSignoff();
   const createAssignment = useAdminCreateAssignment();
   const endAssignment = useAdminEndAssignment();
   const triggerIngest = useAdminTriggerEnvironmentIngest();
@@ -117,6 +132,12 @@ function AdminDashboardView() {
 
   const [orgDialog, setOrgDialog] = useState(false);
   const [asgDialog, setAsgDialog] = useState(false);
+  const [activeSignoff, setActiveSignoff] = useState<GovernanceSignoff | null>(null);
+  const [reviewerName, setReviewerName] = useState("");
+  const [reviewerRole, setReviewerRole] = useState("");
+  const [reviewerOrg, setReviewerOrg] = useState("");
+  const [evidenceRef, setEvidenceRef] = useState("");
+  const [signoffNotes, setSignoffNotes] = useState("");
   const [orgName, setOrgName] = useState("");
   const [orgType, setOrgType] = useState<AdminOrganization["type"]>("health_center");
   const [orgArea, setOrgArea] = useState("Demo District North");
@@ -128,6 +149,40 @@ function AdminDashboardView() {
   const [citizenHandle, setCitizenHandle] = useState("");
   const [asgOrg, setAsgOrg] = useState("Demo Hills Health Centre");
   const [ingestArea, setIngestArea] = useState<string>(RWANDA_AREA_OPTIONS[0].code);
+
+  function openSignoffDialog(gate: GovernanceSignoff) {
+    setActiveSignoff(gate);
+    setReviewerName(gate.reviewer_name ?? "");
+    setReviewerRole(gate.reviewer_role ?? "");
+    setReviewerOrg(gate.reviewer_org ?? "");
+    setEvidenceRef(gate.evidence_reference ?? "");
+    setSignoffNotes(gate.notes ?? "");
+  }
+
+  function onApproveSignoff(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeSignoff) return;
+    updateSignoff.mutate(
+      {
+        code: activeSignoff.code,
+        input: {
+          status: "approved",
+          reviewer_name: reviewerName.trim(),
+          reviewer_role: reviewerRole.trim(),
+          reviewer_org: reviewerOrg.trim() || undefined,
+          evidence_reference: evidenceRef.trim(),
+          notes: signoffNotes.trim() || undefined,
+        },
+      },
+      {
+        onSuccess: () => {
+          notify({ tone: "success", title: `${activeSignoff.code} approved`, description: "Governance sign-off recorded in audit trail." });
+          setActiveSignoff(null);
+        },
+        onError: (err) => notify({ tone: "error", title: "Sign-off failed", description: err.message }),
+      },
+    );
+  }
 
   function onToggleStatus(accountId: string, current: string) {
     const next = current === "active" ? "suspended" : "active";
@@ -567,23 +622,40 @@ function AdminDashboardView() {
       {tab === "governance" && (
         <div className="space-y-6">
           <Card>
-            <CardHeader icon={<Sliders />} title="Platform feature kill switches" action={<span className="text-xs text-muted">Runtime governance gates</span>} />
+            <CardHeader
+              icon={<Sliders />}
+              title="Platform feature kill switches"
+              action={
+                <span className="text-xs text-muted">
+                  {governance?.governance_enforced ? "Fail-closed sign-off enforcement active" : "Runtime governance gates"}
+                </span>
+              }
+            />
             <ul className="grid gap-x-8 divide-y divide-line border-t border-line md:grid-cols-2">
               {(
                 [
-                  { flag: "checkins", label: "Wellbeing check-ins", body: "Preventive check-in workflow & crisis escalation." },
-                  { flag: "assistant", label: "AI Assistant", body: "Conversational preventive support with safety guardrails." },
-                  { flag: "consultations", label: "Consultations", body: "Provider visit & consultation requests." },
-                  { flag: "provider_portal", label: "Provider portal", body: "Scoped provider views & append-only follow-ups." },
-                  { flag: "later_previews", label: "Regional advisories & devices", body: "k-anonymized regional fusion & Phase 2 modules." },
-                ] as { flag: keyof FeatureFlags; label: string; body: string }[]
-              ).map(({ flag, label, body }) => {
+                  { flag: "checkins", gateKey: "checkins", label: "Wellbeing check-ins", body: "Preventive check-in workflow & crisis escalation." },
+                  { flag: "assistant", gateKey: "assistant", label: "AI Assistant", body: "Conversational preventive support with safety guardrails." },
+                  { flag: "consultations", gateKey: "provider_portal", label: "Consultations", body: "Provider visit & consultation requests." },
+                  { flag: "provider_portal", gateKey: "provider_portal", label: "Provider portal", body: "Scoped provider views & append-only follow-ups." },
+                  { flag: "later_previews", gateKey: "regional_advisories", label: "Regional advisories & devices", body: "k-anonymized regional fusion & Phase 2 modules." },
+                ] as { flag: keyof FeatureFlags; gateKey: "checkins" | "assistant" | "provider_portal" | "regional_advisories"; label: string; body: string }[]
+              ).map(({ flag, gateKey, label, body }) => {
                 const on = !!features?.[flag];
+                const readiness = governance?.feature_readiness.find((r) => r.feature_key === gateKey);
+                const blocking = readiness?.blocking_signoff_codes ?? [];
                 return (
                   <li key={flag} className="flex items-center justify-between gap-3 py-3.5">
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-ink">{label}</p>
                       <p className="text-xs text-muted">{body}</p>
+                      {blocking.length > 0 ? (
+                        <p className="mt-1 text-[11px] font-medium text-accent-600">
+                          Awaiting sign-off: {blocking.join(", ")}
+                        </p>
+                      ) : readiness ? (
+                        <p className="mt-1 text-[11px] font-medium text-low">All required governance gates approved</p>
+                      ) : null}
                     </div>
                     <button
                       type="button"
@@ -594,7 +666,10 @@ function AdminDashboardView() {
                       onClick={() =>
                         setFeature.mutate(
                           { flag, enabled: !on },
-                          { onSuccess: () => notify({ tone: "info", title: `${label} ${!on ? "enabled" : "disabled"}` }) },
+                          {
+                            onSuccess: () => notify({ tone: "info", title: `${label} ${!on ? "enabled" : "disabled"}` }),
+                            onError: (err) => notify({ tone: "error", title: `Cannot update ${label}`, description: err.message }),
+                          },
                         )
                       }
                       className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors", on ? "bg-sky-500" : "bg-line")}
@@ -604,6 +679,86 @@ function AdminDashboardView() {
                   </li>
                 );
               })}
+            </ul>
+          </Card>
+
+          <Card>
+            <CardHeader
+              icon={<ShieldConsentIcon />}
+              title="Clinical, legal & public-health sign-offs (OPEN-006 – OPEN-013)"
+              action={
+                <span className="text-xs text-muted">
+                  {governance
+                    ? `${governance.signoffs.filter((s) => s.status === "approved").length} / ${governance.signoffs.length} approved`
+                    : "Loading gates…"}
+                </span>
+              }
+            />
+            <p className="mb-4 text-xs text-muted">
+              Gated modules remain default-off in production until clinical review, verified Rwanda emergency contacts, Law N° 058/2021 &amp; NCSA privacy compliance, retention periods, and MoH/RBC governance are formally recorded with reviewer evidence. Revoking any approved gate immediately disables dependent features.
+            </p>
+            <ul className="divide-y divide-line border-t border-line">
+              {governance?.signoffs.map((gate) => (
+                <li key={gate.code} className="flex flex-wrap items-start justify-between gap-4 py-4">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-semibold text-ink">{gate.code}</span>
+                      <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-semibold", STATUS_BADGE[gate.status])}>
+                        {gate.status}
+                      </span>
+                      <span className="rounded-full bg-neutral-bg px-2.5 py-0.5 text-[11px] text-muted">
+                        {GOVERNANCE_CATEGORY_LABEL[gate.category] ?? gate.category}
+                      </span>
+                    </div>
+                    <p className="text-sm font-semibold text-ink">{gate.title}</p>
+                    <p className="text-xs text-muted">{gate.description}</p>
+                    <p className="text-[11px] text-ink-soft">
+                      Gates: <span className="font-medium">{gate.required_for_features.join(", ")}</span>
+                      {gate.reviewer_name && (
+                        <>
+                          {" · "}Reviewer: <span className="font-medium">{gate.reviewer_name}</span>
+                          {gate.reviewer_role ? ` (${gate.reviewer_role})` : ""}
+                        </>
+                      )}
+                      {gate.evidence_reference && (
+                        <>
+                          {" · "}Evidence: <span className="font-mono">{gate.evidence_reference}</span>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {gate.status !== "approved" ? (
+                      <Button size="sm" variant="accent" onClick={() => openSignoffDialog(gate)}>
+                        Record sign-off
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-high hover:bg-high-bg"
+                        disabled={updateSignoff.isPending}
+                        onClick={() =>
+                          updateSignoff.mutate(
+                            { code: gate.code, input: { status: "revoked", notes: "Revoked via Admin Governance console." } },
+                            {
+                              onSuccess: () =>
+                                notify({
+                                  tone: "info",
+                                  title: `${gate.code} revoked`,
+                                  description: "Dependent runtime features were automatically disabled.",
+                                }),
+                              onError: (err) => notify({ tone: "error", title: "Revocation failed", description: err.message }),
+                            },
+                          )
+                        }
+                      >
+                        Revoke
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              ))}
             </ul>
           </Card>
 
@@ -813,6 +968,72 @@ function AdminDashboardView() {
             <Button type="submit" disabled={createAssignment.isPending}>Create assignment</Button>
           </div>
         </form>
+      </Dialog>
+
+      <Dialog
+        open={!!activeSignoff}
+        onClose={() => setActiveSignoff(null)}
+        title={activeSignoff ? `Record sign-off — ${activeSignoff.code}` : "Record governance sign-off"}
+      >
+        {activeSignoff && (
+          <form onSubmit={onApproveSignoff} className="space-y-4">
+            <p className="text-xs text-muted">{activeSignoff.title}</p>
+            <Field id="gov-reviewer-name" label="Reviewer full name">
+              <input
+                id="gov-reviewer-name"
+                className={inputClass}
+                placeholder="e.g. Dr. Clinical Reviewer"
+                value={reviewerName}
+                onChange={(e) => setReviewerName(e.target.value)}
+                required
+              />
+            </Field>
+            <Field id="gov-reviewer-role" label="Reviewer role / authority">
+              <input
+                id="gov-reviewer-role"
+                className={inputClass}
+                placeholder="e.g. Clinical Safety Lead / Data Protection Officer"
+                value={reviewerRole}
+                onChange={(e) => setReviewerRole(e.target.value)}
+                required
+              />
+            </Field>
+            <Field id="gov-reviewer-org" label="Organization" optional>
+              <input
+                id="gov-reviewer-org"
+                className={inputClass}
+                placeholder="e.g. MoH / RBC / NCSA Oversight"
+                value={reviewerOrg}
+                onChange={(e) => setReviewerOrg(e.target.value)}
+              />
+            </Field>
+            <Field id="gov-evidence" label="Evidence / approval reference" hint="Document ID, NCSA registration number, or MoH memo reference">
+              <input
+                id="gov-evidence"
+                className={inputClass}
+                placeholder="e.g. NCSA-REG-2026-001 or MOH-CLINICAL-SIGNOFF-01"
+                value={evidenceRef}
+                onChange={(e) => setEvidenceRef(e.target.value)}
+                required
+              />
+            </Field>
+            <Field id="gov-notes" label="Approval notes" optional>
+              <textarea
+                id="gov-notes"
+                rows={2}
+                className={inputClass}
+                value={signoffNotes}
+                onChange={(e) => setSignoffNotes(e.target.value)}
+              />
+            </Field>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="secondary" onClick={() => setActiveSignoff(null)}>Cancel</Button>
+              <Button type="submit" variant="accent" disabled={updateSignoff.isPending}>
+                {updateSignoff.isPending ? "Recording…" : "Approve & record"}
+              </Button>
+            </div>
+          </form>
+        )}
       </Dialog>
     </div>
   );

@@ -26,6 +26,7 @@ import { PrismaService } from '@database/prisma.service';
 import { AuditService } from '@modules/audit/audit.service';
 import { ConsentService } from '@modules/consent/consent.service';
 import { AccessPolicyService } from '@modules/identity-access/access-policy.service';
+import { GovernanceGateService } from '@modules/identity-access/governance-gate.service';
 import {
   CitizenClinicConnectDto,
   RegisterOrganizationProviderDto,
@@ -107,6 +108,7 @@ export class ClinicPortalService {
     private readonly auditService: AuditService,
     private readonly consentService: ConsentService,
     private readonly accessPolicy: AccessPolicyService,
+    private readonly governanceGate: GovernanceGateService,
   ) {}
 
   // ==========================================================================
@@ -244,7 +246,7 @@ export class ClinicPortalService {
     principal: AuthenticatedPrincipal,
     rawCode: string,
   ): Promise<ClinicCheckInProfileView> {
-    if (!this.config.featureProviderPortalEnabled) {
+    if (!(await this.governanceGate.isFeatureEnabled('provider_portal'))) {
       throw new FeatureDisabledException(
         'Clinic check-in and provider portal workflows are currently disabled by platform governance.',
       );
@@ -281,7 +283,7 @@ export class ClinicPortalService {
     principal: AuthenticatedPrincipal,
     dto: CitizenClinicConnectDto,
   ): Promise<CitizenProviderConfirmationView> {
-    if (!this.config.featureProviderPortalEnabled) {
+    if (!(await this.governanceGate.isFeatureEnabled('provider_portal'))) {
       throw new FeatureDisabledException(
         'Clinic check-in and provider portal workflows are currently disabled by platform governance.',
       );

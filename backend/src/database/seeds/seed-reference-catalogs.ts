@@ -282,15 +282,100 @@ export const GOVERNANCE_RISK_USE_CASES: ReadonlyArray<{
   },
 ];
 
+export type GovernanceFeatureKey =
+  'checkins' | 'assistant' | 'provider_portal' | 'regional_advisories';
+
+export const GOVERNANCE_RUNTIME_FEATURES: ReadonlyArray<GovernanceFeatureKey> = [
+  'checkins',
+  'assistant',
+  'provider_portal',
+  'regional_advisories',
+];
+
+export const GOVERNANCE_SIGNOFFS: ReadonlyArray<{
+  code: string;
+  title: string;
+  category: 'clinical_safety' | 'legal_privacy' | 'public_health' | 'operations_vendor';
+  description: string;
+  requiredForFeatures: GovernanceFeatureKey[];
+}> = [
+  {
+    code: 'OPEN-006',
+    title: 'Clinical reviewers & Rwanda emergency / self-harm escalation directory (FR-024)',
+    category: 'clinical_safety',
+    description:
+      'Named qualified health/clinical reviewer sign-off on production scoring rules and verified Rwanda emergency, ambulance, and mental-health helpline contacts.',
+    requiredForFeatures: ['checkins', 'assistant'],
+  },
+  {
+    code: 'OPEN-007',
+    title: 'Rwanda Law N° 058/2021 compliance, NCSA registration & hosting residency',
+    category: 'legal_privacy',
+    description:
+      'Confirmed legal controller entity, Data Protection Officer, NCSA registration, final production consent wording, 48-hour breach procedure, and authorized hosting residency.',
+    requiredForFeatures: ['checkins', 'assistant', 'provider_portal', 'regional_advisories'],
+  },
+  {
+    code: 'OPEN-008',
+    title: 'Data retention periods, deletion grace period & consent-withdrawal effects',
+    category: 'legal_privacy',
+    description:
+      'Approved retention durations per data category, backup expiry cycle, and verified conservative consent-withdrawal enforcement.',
+    requiredForFeatures: ['checkins', 'assistant', 'provider_portal', 'regional_advisories'],
+  },
+  {
+    code: 'OPEN-009',
+    title: 'First-release provider portal inclusion vs. facility discovery only',
+    category: 'clinical_safety',
+    description:
+      'Formal release decision authorizing scoped provider portal access, strict FR-045 citizen confirmation, and clinical follow-up workflows.',
+    requiredForFeatures: ['provider_portal'],
+  },
+  {
+    code: 'OPEN-010',
+    title: 'Rwanda facility, map, weather, air-quality & notification vendor contracts',
+    category: 'operations_vendor',
+    description:
+      'Approved production Rwanda facility registry, OSRM routing, meteorological/air-quality data endpoints, and SMTP/SMS/push gateway credentials.',
+    requiredForFeatures: ['regional_advisories'],
+  },
+  {
+    code: 'OPEN-011',
+    title: 'AI assistant first-release inclusion & Stage-1 vs. Stage-2 provider selection',
+    category: 'clinical_safety',
+    description:
+      'Approved AI assistant launch mode (template_stage1 vs. residency-approved openai_compatible endpoint) and pre-release safety evaluation sign-off.',
+    requiredForFeatures: ['assistant'],
+  },
+  {
+    code: 'OPEN-012',
+    title: 'Production hosting infrastructure, S3, secret manager, observability & RPO/RTO',
+    category: 'operations_vendor',
+    description:
+      'Approved production container hosting, object storage, secret manager, redacted observability backend, and verified backup recovery targets.',
+    requiredForFeatures: ['checkins', 'assistant', 'provider_portal', 'regional_advisories'],
+  },
+  {
+    code: 'OPEN-013',
+    title: 'MoH/RBC public-health governance, k-anonymity threshold & clinic intake approval',
+    category: 'public_health',
+    description:
+      'Approved MoH/RBC public-health governance policy, minimum area k-anonymity threshold (k >= 5), allowlisted preventive domains, and validated environmental-area fusion rules.',
+    requiredForFeatures: ['regional_advisories'],
+  },
+];
+
 export interface ReferenceCatalogSeedSummary {
   rolesCount: number;
   consentPurposesCount: number;
   riskUseCasesCount: number;
+  governanceSignoffsCount: number;
 }
 
 /**
  * Production-safe idempotent bootstrap of non-PII governance reference catalogs
- * (`roles`, `consent_purposes` v1, `risk_use_cases`, and `rule_model_versions`).
+ * (`roles`, `consent_purposes` v1, `risk_use_cases`, `rule_model_versions`,
+ * `governance_signoffs` OPEN-006..OPEN-013, and `runtime_feature_flags`).
  */
 export async function seedReferenceCatalogs(
   prisma: PrismaClient,
@@ -385,9 +470,40 @@ export async function seedReferenceCatalogs(
     });
   }
 
+  for (const gate of GOVERNANCE_SIGNOFFS) {
+    await prisma.governanceSignoff.upsert({
+      where: { code: gate.code },
+      update: {
+        title: gate.title,
+        category: gate.category,
+        description: gate.description,
+        requiredForFeatures: gate.requiredForFeatures,
+      },
+      create: {
+        code: gate.code,
+        title: gate.title,
+        category: gate.category,
+        description: gate.description,
+        requiredForFeatures: gate.requiredForFeatures,
+      },
+    });
+  }
+
+  for (const featureKey of GOVERNANCE_RUNTIME_FEATURES) {
+    await prisma.runtimeFeatureFlag.upsert({
+      where: { featureKey },
+      update: {},
+      create: {
+        featureKey,
+        enabled: false,
+      },
+    });
+  }
+
   return {
     rolesCount: GOVERNANCE_ROLES.length,
     consentPurposesCount: GOVERNANCE_CONSENT_PURPOSES_V1.length,
     riskUseCasesCount: GOVERNANCE_RISK_USE_CASES.length,
+    governanceSignoffsCount: GOVERNANCE_SIGNOFFS.length,
   };
 }

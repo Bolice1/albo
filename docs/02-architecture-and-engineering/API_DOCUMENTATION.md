@@ -365,6 +365,8 @@ Strictly restricted to `platform_admin` with **zero** endpoints or fields exposi
 | `PATCH` | `/api/v1/admin/provider-assignments/{assignmentId}` | End or update a provider assignment | FR-031, FR-035, FR-038 |
 | `GET` | `/api/v1/admin/consent-purposes` | View registered consent purpose definitions and versions | FR-004, FR-035 |
 | `GET` / `PATCH` | `/api/v1/admin/rule-versions` / `/api/v1/admin/rule-versions/{ruleId}/status` | View or update `rule_model_version` governance lifecycle status (`draft | active | retired`) | AI-001, FR-035 |
+| `GET` / `PATCH` | `/api/v1/admin/governance-signoffs` / `/api/v1/admin/governance-signoffs/{code}` | List or record/revoke clinical, legal, and public-health sign-offs (`OPEN-006`–`OPEN-013`); revoking auto-disables dependent features (`ADR-028`) | FR-035, FR-038, OPEN-006–013 |
+| `PATCH` | `/api/v1/admin/features/{featureKey}` | Enable/disable gated runtime features (`checkins`, `assistant`, `provider_portal`, `regional_advisories`); returns `409 CONFLICT` if required sign-offs are unapproved (`ADR-028`) | FR-035, OPEN-006–013 |
 | `GET` | `/api/v1/admin/audit-events` | Query redacted append-only audit events (`audit_event` allowlist only) | FR-038, FR-039 |
 
 ## 9. Internal AI-service contract

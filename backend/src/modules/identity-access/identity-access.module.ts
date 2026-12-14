@@ -8,6 +8,7 @@ import { AccessPolicyService } from './access-policy.service';
 import { AccountReconciliationService } from './account-reconciliation.service';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
+import { GovernanceGateService } from './governance-gate.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { MeController } from './me.controller';
@@ -21,6 +22,7 @@ import { MeService } from './me.service';
     OidcJwtVerifierService,
     AccountReconciliationService,
     AccessPolicyService,
+    GovernanceGateService,
     MeService,
     AdminService,
     {
@@ -44,6 +46,7 @@ import { MeService } from './me.service';
     OidcJwtVerifierService,
     AccountReconciliationService,
     AccessPolicyService,
+    GovernanceGateService,
     MeService,
     AdminService,
   ],
