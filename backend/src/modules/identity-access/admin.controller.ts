@@ -34,15 +34,26 @@ import {
   CreateProviderAssignmentDto,
   GrantRoleDto,
   UpdateAccountStatusDto,
+  UpdateGovernanceSignoffDto,
   UpdateOrganizationStatusDto,
   UpdateProviderAssignmentDto,
   UpdateRuleVersionStatusDto,
+  UpdateRuntimeFeatureDto,
 } from './dto/admin.dto';
+import {
+  EffectiveRuntimeFeatures,
+  GovernanceGateService,
+  GovernanceOverviewView,
+  GovernanceSignoffView,
+} from './governance-gate.service';
 
 @Controller('admin')
 @RequireRoles(RoleCode.platform_admin)
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly governanceGateService: GovernanceGateService,
+  ) {}
 
   @Get(['accounts', 'users'])
   async listAccounts(
@@ -174,5 +185,30 @@ export class AdminController {
     @Query() query: AuditEventsQueryDto,
   ): Promise<PaginatedResult<AuditEventView>> {
     return this.adminService.listAuditEvents(principal, query);
+  }
+
+  @Get('governance-signoffs')
+  async listGovernanceSignoffs(): Promise<GovernanceOverviewView> {
+    return this.governanceGateService.listGovernanceOverview();
+  }
+
+  @Patch('governance-signoffs/:code')
+  @RateLimit({ category: 'admin_write', limit: 60, windowSeconds: 60 })
+  async updateGovernanceSignoff(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('code') code: string,
+    @Body() dto: UpdateGovernanceSignoffDto,
+  ): Promise<GovernanceSignoffView> {
+    return this.governanceGateService.updateSignoff(principal, code, dto);
+  }
+
+  @Patch('features/:featureKey')
+  @RateLimit({ category: 'admin_write', limit: 60, windowSeconds: 60 })
+  async setRuntimeFeature(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('featureKey') featureKey: string,
+    @Body() dto: UpdateRuntimeFeatureDto,
+  ): Promise<EffectiveRuntimeFeatures> {
+    return this.governanceGateService.setRuntimeFeature(principal, featureKey, dto.enabled);
   }
 }

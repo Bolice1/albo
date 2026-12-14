@@ -258,6 +258,12 @@ enum AuditOutcome {
   escalated
 }
 
+enum GovernanceGateStatus {
+  pending
+  approved
+  revoked
+}
+
 // ============================================================================
 // §4 Identity and Access Domain
 // ============================================================================
@@ -322,8 +328,10 @@ model UserAccount {
   issuedReportAccesses    ReportAccess[]           @relation("ReportAccessGrantedBy")
   assistantConversations  AssistantConversation[]
   deletionRequests        AccountDeletionRequest[]
-  exportRequests          DataExportRequest[]
-  idempotencyRecords      IdempotencyRecord[]
+  exportRequests             DataExportRequest[]
+  idempotencyRecords         IdempotencyRecord[]
+  governanceSignoffsApproved GovernanceSignoff[]      @relation("GovernanceSignoffApprovedBy")
+  runtimeFeatureFlagsUpdated RuntimeFeatureFlag[]     @relation("RuntimeFeatureFlagUpdatedBy")
 
   @@index([accountStatus])
   @@map("user_accounts")
@@ -1094,4 +1102,45 @@ model AuditEvent {
   @@index([requestId])
   @@index([occurredAt])
   @@map("audit_events")
+}
+
+// ============================================================================
+// §12 Pre-Production Clinical, Legal & Public-Health Governance Gates (ADR-028)
+// ============================================================================
+
+model GovernanceSignoff {
+  id                  String               @id @default(uuid()) @db.Uuid
+  code                String               @unique
+  title               String
+  category            String
+  description         String
+  status              GovernanceGateStatus @default(pending)
+  requiredForFeatures String[]             @default([]) @map("required_for_features")
+  reviewerName        String?              @map("reviewer_name")
+  reviewerRole        String?              @map("reviewer_role")
+  reviewerOrg         String?              @map("reviewer_org")
+  evidenceReference   String?              @map("evidence_reference")
+  notes               String?
+  approvedAt          DateTime?            @map("approved_at") @db.Timestamptz(6)
+  approvedByAccountId String?              @map("approved_by_account_id") @db.Uuid
+  revokedAt           DateTime?            @map("revoked_at") @db.Timestamptz(6)
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  approvedBy UserAccount? @relation("GovernanceSignoffApprovedBy", fields: [approvedByAccountId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([category])
+  @@map("governance_signoffs")
+}
+
+model RuntimeFeatureFlag {
+  featureKey         String   @id @map("feature_key")
+  enabled            Boolean  @default(false)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedByAccountId String?  @map("updated_by_account_id") @db.Uuid
+
+  updatedBy UserAccount? @relation("RuntimeFeatureFlagUpdatedBy", fields: [updatedByAccountId], references: [id], onDelete: SetNull)
+
+  @@map("runtime_feature_flags")
 }

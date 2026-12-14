@@ -705,3 +705,50 @@ export interface CitizenClinicConnectInput {
   provider_id: string;
   allowed_scopes: ProviderPortalScope[];
 }
+
+/* --------------- Pre-Production Governance Sign-Offs (ADR-028) ------------ */
+
+export type GovernanceGateStatus = "pending" | "approved" | "revoked";
+
+export interface GovernanceSignoff {
+  id: string;
+  code: string;
+  title: string;
+  category: "clinical_safety" | "legal_privacy" | "public_health" | "operations_vendor" | string;
+  description: string;
+  status: GovernanceGateStatus;
+  required_for_features: string[];
+  reviewer_name: string | null;
+  reviewer_role: string | null;
+  reviewer_org: string | null;
+  evidence_reference: string | null;
+  notes: string | null;
+  approved_at: string | null;
+  approved_by_account_id: string | null;
+  revoked_at: string | null;
+  updated_at: string;
+}
+
+export interface FeatureReadiness {
+  feature_key: "checkins" | "assistant" | "provider_portal" | "regional_advisories";
+  env_enabled: boolean;
+  db_enabled: boolean;
+  effective_enabled: boolean;
+  all_signoffs_approved: boolean;
+  blocking_signoff_codes: string[];
+}
+
+export interface GovernanceOverview {
+  governance_enforced: boolean;
+  signoffs: GovernanceSignoff[];
+  feature_readiness: FeatureReadiness[];
+}
+
+export interface UpdateGovernanceSignoffInput {
+  status: GovernanceGateStatus;
+  reviewer_name?: string;
+  reviewer_role?: string;
+  reviewer_org?: string;
+  evidence_reference?: string;
+  notes?: string;
+}

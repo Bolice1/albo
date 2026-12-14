@@ -166,3 +166,38 @@ export class AuditEventsQueryDto extends CursorPaginationQueryDto {
   @IsEnum(AuditOutcome)
   outcome?: AuditOutcome;
 }
+
+export class UpdateGovernanceSignoffDto {
+  @IsIn(['pending', 'approved', 'revoked'])
+  status!: 'pending' | 'approved' | 'revoked';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  reviewer_name?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  reviewer_role?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  reviewer_org?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(240)
+  evidence_reference?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  notes?: string;
+}
+
+export class UpdateRuntimeFeatureDto {
+  @IsIn([true, false])
+  enabled!: boolean;
+}

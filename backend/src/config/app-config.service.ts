@@ -191,6 +191,18 @@ export class AppConfigService {
     return this.configService.get('REGIONAL_K_ANONYMITY_THRESHOLD', { infer: true });
   }
 
+  /**
+   * Production always enforces OPEN-006..OPEN-013 clinical, legal, and public-health sign-offs
+   * before gated modules can be active (fail-closed). Non-production environments can opt in via
+   * GOVERNANCE_ENFORCE_SIGNOFFS=true.
+   */
+  get governanceEnforceSignoffs(): boolean {
+    return (
+      this.isProduction ||
+      this.asBoolean(this.configService.get('GOVERNANCE_ENFORCE_SIGNOFFS', { infer: true }))
+    );
+  }
+
   getApprovedRuleVersions(useCaseCode: string): string[] {
     const versions = this.approvedRuleMap.get(useCaseCode);
     return versions ? Array.from(versions) : [];

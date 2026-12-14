@@ -22,6 +22,7 @@ import type {
   NewProviderObservation,
   NotificationPreferences,
   ProfileUpdate,
+  UpdateGovernanceSignoffInput,
 } from "./types";
 
 export const qk = {
@@ -66,6 +67,7 @@ export const qk = {
   adminAssignments: ["admin", "assignments"] as const,
   adminRuleVersions: ["admin", "rule-versions"] as const,
   adminAuditEvents: ["admin", "audit-events"] as const,
+  adminGovernanceSignoffs: ["admin", "governance-signoffs"] as const,
 };
 
 export const useMe = () => useQuery({ queryKey: qk.me, queryFn: api.getMe });
@@ -583,6 +585,27 @@ export function useAdminTriggerEnvironmentIngest() {
     mutationFn: (areaCode?: string) => api.adminTriggerEnvironmentIngest(areaCode),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.environment });
+      qc.invalidateQueries({ queryKey: qk.adminAuditEvents });
+    },
+  });
+}
+
+export const useAdminGovernanceSignoffs = (opts?: { enabled?: boolean }) =>
+  useQuery({
+    queryKey: qk.adminGovernanceSignoffs,
+    queryFn: api.adminListGovernanceSignoffs,
+    enabled: opts?.enabled ?? true,
+    retry: false,
+  });
+
+export function useAdminUpdateGovernanceSignoff() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ code, input }: { code: string; input: UpdateGovernanceSignoffInput }) =>
+      api.adminUpdateGovernanceSignoff(code, input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.adminGovernanceSignoffs });
+      qc.invalidateQueries({ queryKey: qk.features });
       qc.invalidateQueries({ queryKey: qk.adminAuditEvents });
     },
   });

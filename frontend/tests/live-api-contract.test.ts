@@ -399,4 +399,118 @@ describe("live API contract, DTO mapping, and in-memory session boundary", () =>
     expect(gasabo?.suppressed).toBe(false);
     expect(gasabo?.elevated_share).toBe(0.34);
   });
+
+  it("wires live governance sign-offs (OPEN-006..OPEN-013) and admin feature switches", async () => {
+    setAccessToken("jwt_live_gov_admin_token", 3600);
+    const calls: Array<{ url: string; method: string; body: Record<string, unknown> }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+      calls.push({ url, method, body });
+
+      if (url.endsWith("/admin/governance-signoffs")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              governance_enforced: true,
+              signoffs: [
+                {
+                  id: "gov_1",
+                  code: "OPEN-006",
+                  title: "Clinical reviewers & Rwanda emergency directory",
+                  category: "clinical_safety",
+                  description: "Clinical safety sign-off",
+                  status: "pending",
+                  required_for_features: ["checkins", "assistant"],
+                  reviewer_name: null,
+                  reviewer_role: null,
+                  reviewer_org: null,
+                  evidence_reference: null,
+                  notes: null,
+                  approved_at: null,
+                  approved_by_account_id: null,
+                  revoked_at: null,
+                  updated_at: "2026-12-14T12:00:00.000Z",
+                },
+              ],
+              feature_readiness: [
+                {
+                  feature_key: "assistant",
+                  env_enabled: true,
+                  db_enabled: false,
+                  effective_enabled: false,
+                  all_signoffs_approved: false,
+                  blocking_signoff_codes: ["OPEN-006"],
+                },
+              ],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+
+      if (url.endsWith("/admin/governance-signoffs/OPEN-006")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              id: "gov_1",
+              code: "OPEN-006",
+              title: "Clinical reviewers & Rwanda emergency directory",
+              category: "clinical_safety",
+              description: "Clinical safety sign-off",
+              status: body.status,
+              required_for_features: ["checkins", "assistant"],
+              reviewer_name: body.reviewer_name,
+              reviewer_role: body.reviewer_role,
+              reviewer_org: body.reviewer_org ?? null,
+              evidence_reference: body.evidence_reference,
+              notes: body.notes ?? null,
+              approved_at: "2026-12-14T12:05:00.000Z",
+              approved_by_account_id: "admin_1",
+              revoked_at: null,
+              updated_at: "2026-12-14T12:05:00.000Z",
+            },
+          }),
+          { status: 200 },
+        );
+      }
+
+      if (url.endsWith("/admin/features/provider_portal")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              checkins: false,
+              assistant: false,
+              provider_portal: Boolean(body.enabled),
+              consultations: Boolean(body.enabled),
+              later_previews: false,
+            },
+          }),
+          { status: 200 },
+        );
+      }
+
+      return new Response(JSON.stringify({ error: { code: "NOT_FOUND", message: url } }), { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const liveApi = createLiveApi("http://localhost:4000");
+    const overview = await liveApi.adminListGovernanceSignoffs();
+    expect(overview.governance_enforced).toBe(true);
+    expect(overview.signoffs[0]?.code).toBe("OPEN-006");
+
+    const approved = await liveApi.adminUpdateGovernanceSignoff("OPEN-006", {
+      status: "approved",
+      reviewer_name: "Dr. Synthetic Reviewer",
+      reviewer_role: "Clinical Safety Lead",
+      evidence_reference: "SYN-CLIN-006",
+    });
+    expect(approved.status).toBe("approved");
+    expect(approved.evidence_reference).toBe("SYN-CLIN-006");
+
+    const updatedFlags = await liveApi.setFeature("provider_portal", true);
+    expect(updatedFlags.provider_portal).toBe(true);
+    expect(calls.find((c) => c.url.endsWith("/admin/features/provider_portal"))?.method).toBe("PATCH");
+  });
 });

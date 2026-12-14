@@ -54,6 +54,7 @@ import {
 import { AuditService } from '@modules/audit/audit.service';
 import { ConsentService } from '@modules/consent/consent.service';
 import { AccessPolicyService } from '@modules/identity-access/access-policy.service';
+import { GovernanceGateService } from '@modules/identity-access/governance-gate.service';
 import { NotificationsReportsService } from '@modules/notifications-reports/notifications-reports.service';
 import {
   CreateConsultationDto,
@@ -267,6 +268,7 @@ export class FacilitiesCareService {
     private readonly notificationsReportsService: NotificationsReportsService,
     @Inject(DIRECTIONS_ADAPTER)
     private readonly directionsAdapter: DirectionsAdapter,
+    private readonly governanceGate: GovernanceGateService,
   ) {}
 
   async searchFacilities(
@@ -1309,7 +1311,7 @@ export class FacilitiesCareService {
     principal: AuthenticatedPrincipal,
     pagination: CursorPaginationQueryDto,
   ): Promise<PaginatedResult<AssignedCitizenSummaryView>> {
-    if (!this.config.featureProviderPortalEnabled) {
+    if (!(await this.governanceGate.isFeatureEnabled('provider_portal'))) {
       await this.auditService.record({
         actorId: principal.userAccountId,
         actorType: ActorType.user,
@@ -1584,7 +1586,7 @@ export class FacilitiesCareService {
     citizenId: string,
     dto: CreateProviderObservationDto,
   ): Promise<ProviderPatientObservationView> {
-    if (!this.config.featureRegionalAdvisoriesEnabled) {
+    if (!(await this.governanceGate.isFeatureEnabled('regional_advisories'))) {
       throw new FeatureDisabledException(
         'Provider observation intake and regional advisories are currently disabled by platform governance.',
       );
@@ -2114,7 +2116,7 @@ export class FacilitiesCareService {
   private async resolveCurrentlyAuthorizedCitizenIds(
     principal: AuthenticatedPrincipal,
   ): Promise<string[]> {
-    if (!this.config.featureProviderPortalEnabled) {
+    if (!(await this.governanceGate.isFeatureEnabled('provider_portal'))) {
       return [];
     }
     const isProviderOrChw =

@@ -36,6 +36,7 @@ import {
 import { AuditService } from '@modules/audit/audit.service';
 import { ConsentService } from '@modules/consent/consent.service';
 import { AccessPolicyService } from '@modules/identity-access/access-policy.service';
+import { GovernanceGateService } from '@modules/identity-access/governance-gate.service';
 import { NotificationsReportsService } from '@modules/notifications-reports/notifications-reports.service';
 import {
   CheckAreaEntryAdvisoryDto,
@@ -85,12 +86,13 @@ export class RegionalAdvisoriesService {
     private readonly consentService: ConsentService,
     private readonly accessPolicy: AccessPolicyService,
     private readonly notificationsReportsService: NotificationsReportsService,
+    private readonly governanceGate: GovernanceGateService,
   ) {}
 
   async listFacilityAreaObservations(
     principal: AuthenticatedPrincipal,
   ): Promise<FacilityAreaObservationView[]> {
-    this.assertRegionalAdvisoriesEnabled();
+    await this.assertRegionalAdvisoriesEnabled();
     const org = await this.resolveAuthorizedClinicalOrganization(principal);
 
     const rows = await this.prisma.facilityAreaObservation.findMany({
@@ -106,7 +108,7 @@ export class RegionalAdvisoriesService {
     principal: AuthenticatedPrincipal,
     dto: SubmitFacilityAreaObservationDto,
   ): Promise<FacilityAreaObservationView> {
-    this.assertRegionalAdvisoriesEnabled();
+    await this.assertRegionalAdvisoriesEnabled();
     const org = await this.resolveAuthorizedClinicalOrganization(principal);
 
     const areaSpec = resolveRwandaAreaSpec(dto.area_code);
@@ -157,7 +159,7 @@ export class RegionalAdvisoriesService {
     principal: AuthenticatedPrincipal,
     dto: UploadFacilityAreaCsvBatchDto,
   ): Promise<BatchAreaUploadResultView> {
-    this.assertRegionalAdvisoriesEnabled();
+    await this.assertRegionalAdvisoriesEnabled();
     const org = await this.resolveAuthorizedClinicalOrganization(principal);
 
     const parsedRows = this.parseAndValidateZeroPiiCsv(dto.csvText);
@@ -212,7 +214,7 @@ export class RegionalAdvisoriesService {
   async listAreaAdvisories(
     _principal: AuthenticatedPrincipal,
   ): Promise<AiAreaPreventiveAdvisoryItem[]> {
-    this.assertRegionalAdvisoriesEnabled();
+    await this.assertRegionalAdvisoriesEnabled();
     return this.computeAllAreaAdvisories();
   }
 
@@ -220,7 +222,7 @@ export class RegionalAdvisoriesService {
     principal: AuthenticatedPrincipal,
     dto: CheckAreaEntryAdvisoryDto,
   ): Promise<AreaEntryCheckResultView> {
-    this.assertRegionalAdvisoriesEnabled();
+    await this.assertRegionalAdvisoriesEnabled();
     this.accessPolicy.assertCitizenSelf(principal);
 
     const areaSpec = resolveRwandaAreaSpec(dto.area_code);
@@ -298,8 +300,8 @@ export class RegionalAdvisoriesService {
   // Private Helpers
   // ==========================================================================
 
-  private assertRegionalAdvisoriesEnabled(): void {
-    if (!this.config.featureRegionalAdvisoriesEnabled) {
+  private async assertRegionalAdvisoriesEnabled(): Promise<void> {
+    if (!(await this.governanceGate.isFeatureEnabled('regional_advisories'))) {
       throw new FeatureDisabledException(
         'De-identified regional preventive advisories are currently disabled by platform governance (OPEN-013).',
       );

@@ -206,6 +206,13 @@ Stores strictly de-identified, zero-PII district-level syndromic/preventive coun
 - `area_code`, `condition_domain`, `case_count` (`1..10000`)
 - `facility_name`, `facility_type` (`clinic | hospital | pharmacy | health_center`), `batch_reference`, `submitted_at`
 
+### 6.6 Pre-production governance sign-offs and runtime feature flags (`governance_signoffs`, `runtime_feature_flags`, `ADR-028`)
+
+Enforces fail-closed activation of gated modules (`checkins`, `assistant`, `provider_portal`, `regional_advisories`) against formal `OPEN-006`–`OPEN-013` clinical, legal (Rwanda Law N° 058/2021 / NCSA), and MoH/RBC public-health approvals:
+
+- `governance_signoffs`: `id`, `code` (unique, `OPEN-006`..`OPEN-013`), `title`, `category`, `description`, `status` (`pending | approved | revoked`, default `pending`), `required_for_features` (`text[]`), `reviewer_name`, `reviewer_role`, `reviewer_org`, `evidence_reference`, `notes`, `approved_at`, `approved_by_account_id`, `revoked_at`, `created_at`, `updated_at`
+- `runtime_feature_flags`: `feature_key` (PK), `enabled` (`boolean`, default `false`), `updated_at`, `updated_by_account_id`
+
 ## 7. Provenance and external-source domain
 
 ### 7.1 Data source
