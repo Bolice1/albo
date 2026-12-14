@@ -12,7 +12,14 @@ Every significant change to requirements, APIs, database schemas, security/priva
 
 ---
 
-## [Unreleased — Frontend onboarding track (`frontend/`)]
+## [Unreleased — Full-Stack Live Integration Complete (`frontend/` + `backend/` + `ai-services/`)]
+
+### 2026-12-14 — Full-Stack Live Integration Across ADR-021–ADR-025, Strict FR-045 Confirmations, Clinic Portal, QR Check-In & Regional Preventive Advisories (`ADR-027`)
+
+- **Database schema & migration (`backend/prisma/`, `20261214000000_clinic_portal_confirmations_and_regional_advisories`):** Added `ProviderConfirmationStatus` & `PreventiveConditionDomain` enums, `DataSourceType.facility_reported`, `organizations.administrative_area_code` & unique `checkin_code`, `provider_assignments.confirmation_status` (default `pending`) & `responded_at`, `provider_observations` (isolated from citizen `health_inputs`), `facility_area_observations` (zero-PII district counts), `regional_area_advisory_fusion` (`regional-fusion-v0.1.0-draft`) governance catalog entry, and idempotent non-production `seedSyntheticDevPersonas` (`sub_synthetic_{citizen,provider,facility,admin}_001`, `ALBO-GASABO-4821`).
+- **AI Services `k`-anonymity regional preventive advisory fusion (`ai-services/`):** Added `POST /internal/v1/regional/advisories/evaluate` (`risk_engine/regional_fusion.py`), gated behind `REGIONAL_ADVISORIES_ENABLED` (default `false`), enforcing `effective_k = max(requested_k, K_ANONYMITY_MIN_CONTRIBUTORS, 3)` (default `5`), fusing district signals with normalized weather/air-quality metrics, and filtering all copy through `OutputGuard` (`156/156` `pytest` tests).
+- **Core API Clinic Portal, strict `FR-045` confirmations, Regional Advisories & Admin lifecycle (`backend/`):** Enforced `confirmation_status === "confirmed"` in `AccessPolicyService.verifyProviderAccessToCitizen` (`404 NOT_FOUND` until citizen confirms); added `/api/v1/facility/{checkin-code,providers,providers/:providerId,activity,area-observations,area-observations/batch}`, `/api/v1/clinics/by-code/:code`, `/api/v1/me/{provider-confirmations,clinic-connect,area-check}`, `/api/v1/provider/patients/:citizenId/observations`, `/api/v1/regional/advisories`, public `GET /api/v1/features`, and Admin lifecycle routes (`GET /api/v1/admin/provider-assignments`, `PATCH /api/v1/admin/organizations/:orgId/status`, `PATCH /api/v1/admin/rule-versions/:ruleId/status`) (`46/46` Jest tests).
+- **Frontend live contract reconciliation, Docker Compose & CI (`frontend/`, `docker-compose.yml`, `.github/workflows/ci.yml`):** Wired `createLiveApi` to runtime `GET /features`, all Admin lifecycle & Clinic/Regional endpoints, role-gated `AiCopilot` & `RoleAssistantWorkspace` queries, live-consented Citizen AI Copilot conversations, live Rwanda district defaults (`RW-01-GASABO`, `ALBO-GASABO-4821`), `NEXT_PUBLIC_API_MODE=live` Docker Compose & CI builds, and frontend `bun audit` zero-critical advisory gating (`51/51` Vitest tests).
 
 ### 2026-12-13 — Live Backend Reconciliation, Precision Motion/Card System, Backend Runtime Fix & Frontend CI
 

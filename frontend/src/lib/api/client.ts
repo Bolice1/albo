@@ -33,6 +33,7 @@ import {
   mapProviderFollowUp,
   mapPublicProvider,
   mapReferral,
+  mapRegionalIndicatorsFromAdvisories,
   mapReport,
   mapRiskAssessment,
   mapTrendsResponse,
@@ -1685,6 +1686,20 @@ export function createLiveApi(baseUrl: string): AlboApi {
     },
 
     async getFeatures() {
+      try {
+        const live = await request<Partial<FeatureFlags>>("/features");
+        if (live && typeof live.provider_portal === "boolean") {
+          return {
+            checkins: Boolean(live.checkins),
+            assistant: Boolean(live.assistant),
+            provider_portal: Boolean(live.provider_portal),
+            consultations: Boolean(live.consultations),
+            later_previews: Boolean(live.later_previews),
+          };
+        }
+      } catch {
+        // Fall back to build-time flags when the runtime endpoint is unreachable.
+      }
       return {
         checkins: parseBoolEnv(process.env.NEXT_PUBLIC_FEATURE_CHECKINS_ENABLED, false),
         assistant: parseBoolEnv(process.env.NEXT_PUBLIC_FEATURE_ASSISTANT_ENABLED, false),
@@ -2087,9 +2102,13 @@ export function createLiveApi(baseUrl: string): AlboApi {
 
     async getCitizenOverview(id) {
       const overview = await request<Record<string, unknown>>(`/provider/patients/${id}/overview`);
+      const orgName =
+        typeof overview.organization_name === "string" && overview.organization_name.length > 0
+          ? overview.organization_name
+          : "Assigned organization";
       const scopes = mapAssignedCitizen({
         ...overview,
-        organization_name: "Assigned organization",
+        organization_name: orgName,
       }).allowed_scopes;
       const scopeSet = new Set(scopes);
 
@@ -2108,7 +2127,7 @@ export function createLiveApi(baseUrl: string): AlboApi {
         administrative_area: areaLabelForCode(
           typeof profile.administrative_area_code === "string" ? profile.administrative_area_code : null,
         ),
-        organization_name: "Assigned organization",
+        organization_name: orgName,
         allowed_scopes: scopes,
         starts_at: new Date().toISOString(),
         ends_at: null,
@@ -2134,7 +2153,7 @@ export function createLiveApi(baseUrl: string): AlboApi {
           fuRes.status === "fulfilled"
             ? asArray<Record<string, unknown>>(fuRes.value).map(mapProviderFollowUp)
             : [],
-        provider_observations: [],
+        provider_observations: asArray<ProviderPatientObservation>(overview.provider_observations),
       };
     },
 
@@ -2156,7 +2175,8 @@ export function createLiveApi(baseUrl: string): AlboApi {
 
     createProviderObservation: (id, i) =>
       request(`/provider/patients/${id}/observations`, { method: "POST", body: JSON.stringify(i) }),
-    listFacilityAreaObservations: notYet("Facility area observations"),
+    listFacilityAreaObservations: async () =>
+      asArray<FacilityAreaObservation>(await request("/facility/area-observations")),
     submitFacilityAreaObservation: (i) =>
       request("/facility/area-observations", { method: "POST", body: JSON.stringify(i) }),
     uploadFacilityAreaCsvBatch: (i) =>
@@ -2176,7 +2196,10 @@ export function createLiveApi(baseUrl: string): AlboApi {
     checkAreaEntryAdvisory: (areaCode) =>
       request("/me/area-check", { method: "POST", body: JSON.stringify({ area_code: areaCode }) }),
     listDeviceSources: notYet("Device connections"),
-    listRegionalIndicators: notYet("Regional health map"),
+    async listRegionalIndicators() {
+      const rows = asArray<Record<string, unknown>>(await request("/regional/advisories"));
+      return mapRegionalIndicatorsFromAdvisories(rows);
+    },
 
     async listDataExports() {
       const rows = asArray<Record<string, unknown>>(await request("/me/data-exports"));
@@ -2216,7 +2239,7 @@ export function createLiveApi(baseUrl: string): AlboApi {
     async adminUpdateAccountStatus(id, status) {
       const raw = await request<Record<string, unknown>>(`/admin/accounts/${id}/status`, {
         method: "PATCH",
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ account_status: status }),
       });
       return mapAdminAccount(raw);
     },
@@ -2247,29 +2270,71 @@ export function createLiveApi(baseUrl: string): AlboApi {
         body: JSON.stringify({
           name: i.name,
           organization_type: i.type,
+          administrative_area_code: i.administrative_area,
         }),
       });
       const org = mapAdminOrganization(raw);
       return {
-        organization: { ...org, administrative_area: i.administrative_area },
+        organization: org,
         official_email: i.official_email ?? "issued-via-idp@albo.invalid",
         temporary_password: "Managed via Identity Provider",
-        invite_code: `ORG-${org.id.slice(0, 8).toUpperCase()}`,
+        invite_code: typeof raw.checkin_code === "string" ? raw.checkin_code : `ORG-${org.id.slice(0, 8).toUpperCase()}`,
         expires_at: new Date(Date.now() + 72 * 3_600_000).toISOString(),
       };
     },
 
-    adminToggleOrganizationStatus: notYet("Organization status toggle"),
+    async adminToggleOrganizationStatus(orgId) {
+      const rows = asArray<Record<string, unknown>>(await request("/admin/organizations"));
+      const current = rows.find((r) => String(r.id) === orgId);
+      const next = current?.status === "inactive" ? "active" : "inactive";
+      const raw = await request<Record<string, unknown>>(`/admin/organizations/${orgId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: next }),
+      });
+      return mapAdminOrganization(raw);
+    },
 
     async adminListAssignments() {
-      return [];
+      const rows = asArray<Record<string, unknown>>(await request("/admin/provider-assignments"));
+      return rows.map(mapAdminProviderAssignment);
     },
 
     async adminCreateAssignment(i) {
+      const [accounts, orgs] = await Promise.all([
+        asArray<Record<string, unknown>>(await request("/admin/accounts")),
+        asArray<Record<string, unknown>>(await request("/admin/organizations")),
+      ]);
+      const norm = (v: unknown) => String(v ?? "").trim().toLowerCase();
+      const provider = accounts.find(
+        (a) => norm(a.display_name) === norm(i.provider_name) || norm(a.handle) === norm(i.provider_name),
+      );
+      const citizen = accounts.find(
+        (a) => norm(a.handle) === norm(i.citizen_handle) || norm(a.display_name) === norm(i.citizen_handle),
+      );
+      const org = orgs.find((o) => norm(o.name) === norm(i.organization_name));
+      if (!provider || !citizen || !org) {
+        throw new ApiRequestError(
+          "VALIDATION_FAILED",
+          "Provider, citizen, or organization could not be resolved to an existing record.",
+          422,
+        );
+      }
+      const scopeMap: Record<string, string> = {
+        health_inputs: "view_health_inputs",
+        risk_assessments: "view_risk_assessments",
+        follow_ups: "record_follow_up",
+      };
       const raw = await request<Record<string, unknown>>("/admin/provider-assignments", {
         method: "POST",
         idempotencyScope: "admin.provider_assignment",
-        body: JSON.stringify(i),
+        body: JSON.stringify({
+          provider_user_id: String(provider.id),
+          citizen_user_id: String(citizen.id),
+          organization_id: String(org.id),
+          allowed_scopes: Array.from(
+            new Set(["view_summary", ...i.allowed_scopes.map((s) => scopeMap[s] ?? s)]),
+          ),
+        }),
       });
       return mapAdminProviderAssignment(raw);
     },
@@ -2287,7 +2352,13 @@ export function createLiveApi(baseUrl: string): AlboApi {
       return rows.map(mapAdminRuleVersion);
     },
 
-    adminUpdateRuleVersionStatus: notYet("Rule version lifecycle update"),
+    async adminUpdateRuleVersionStatus(ruleId, status) {
+      const raw = await request<Record<string, unknown>>(`/admin/rule-versions/${ruleId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      return mapAdminRuleVersion(raw);
+    },
 
     async adminListAuditEvents() {
       const rows = asArray<Record<string, unknown>>(await request("/admin/audit-events"));

@@ -264,6 +264,7 @@ describe('Phase 2C Integration: PostGIS Care Access, Provider Portal, Reports (M
           'create_referral',
         ],
         status: AssignmentStatus.active,
+        confirmationStatus: 'confirmed',
         startsAt: new Date(Date.now() - 60_000),
         endsAt: new Date(Date.now() + 86_400_000),
         createdById: providerAId,

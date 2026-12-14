@@ -22,8 +22,13 @@ import {
 import { CursorPaginationQueryDto } from '@common/http/pagination.util';
 
 export class UpdateAccountStatusDto {
+  @IsOptional()
   @IsIn([AccountStatus.active, AccountStatus.suspended])
-  account_status!: 'active' | 'suspended';
+  account_status?: 'active' | 'suspended';
+
+  @IsOptional()
+  @IsIn([AccountStatus.active, AccountStatus.suspended])
+  status?: 'active' | 'suspended';
 }
 
 export class GrantRoleDto {
@@ -43,6 +48,18 @@ export class CreateOrganizationDto {
   @Matches(/^[a-z0-9_]+$/)
   organization_type!: string;
 
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  @Matches(/^[A-Za-z0-9_-]+$/)
+  administrative_area_code?: string;
+
+  @IsOptional()
+  @IsEnum(OrganizationStatus)
+  status?: OrganizationStatus;
+}
+
+export class UpdateOrganizationStatusDto {
   @IsOptional()
   @IsEnum(OrganizationStatus)
   status?: OrganizationStatus;
@@ -70,6 +87,9 @@ export const APPROVED_PROVIDER_ASSIGNMENT_SCOPES = [
   'follow_ups:write',
   'referrals:write',
   'consultations:write',
+  'health_inputs',
+  'risk_assessments',
+  'follow_ups',
 ] as const;
 
 export class CreateProviderAssignmentDto {
@@ -119,6 +139,11 @@ export class UpdateProviderAssignmentDto {
   @IsOptional()
   @IsISO8601()
   ends_at?: string | null;
+}
+
+export class UpdateRuleVersionStatusDto {
+  @IsIn(['active', 'approved', 'draft', 'retired'])
+  status!: 'active' | 'approved' | 'draft' | 'retired';
 }
 
 export class AuditEventsQueryDto extends CursorPaginationQueryDto {

@@ -89,6 +89,7 @@ const NOTIFICATION_TITLES: Record<string, string> = {
   "notification.report_ready.title": "Your report is ready",
   "notification.referral_update.title": "Referral status updated",
   "notification.consultation_update.title": "Consultation status updated",
+  "notification.regional.area_preventive_advisory_title": "Area preventive advisory for your district",
 };
 
 const NOTIFICATION_BODIES: Record<string, string> = {
@@ -97,7 +98,60 @@ const NOTIFICATION_BODIES: Record<string, string> = {
   "notification.report_ready.body": "Your requested personal report is ready to view and download.",
   "notification.referral_update.body": "Open Referrals & visits to check the latest status.",
   "notification.consultation_update.body": "Open Consultations to review your request status.",
+  "notification.regional.area_preventive_advisory_body":
+    "Open Regional Health to review non-diagnostic preventive precautions for your area.",
 };
+
+const RWANDA_AREA_CENTROIDS: Record<string, { lat: number; lng: number }> = {
+  "RW-01-GASABO": { lat: -1.9441, lng: 30.0619 },
+  "RW-01-NYARUGENGE": { lat: -1.9536, lng: 30.0606 },
+  "RW-01-KICUKIRO": { lat: -1.9854, lng: 30.1035 },
+  "RW-02-RWAMAGANA": { lat: -1.9487, lng: 30.4347 },
+  "RW-03-MUSANZE": { lat: -1.4998, lng: 29.635 },
+  "RW-04-RUBAVU": { lat: -1.6763, lng: 29.2608 },
+  "RW-05-HUYE": { lat: -2.5967, lng: 29.7394 },
+};
+
+export function mapRegionalIndicatorsFromAdvisories(
+  advisories: ReadonlyArray<Record<string, unknown>>,
+): Array<{
+  area_code: string;
+  area_name: string;
+  elevated_share: number | null;
+  population_band: string;
+  location: { lat: number; lng: number };
+  suppressed: boolean;
+}> {
+  const byArea = new Map<string, Record<string, unknown>>();
+  for (const adv of advisories) {
+    const code = String(adv.area_code ?? "");
+    if (!code) continue;
+    const prev = byArea.get(code);
+    if (!prev || (prev.suppressed && !adv.suppressed) || adv.advisory_level === "elevated") {
+      byArea.set(code, adv);
+    }
+  }
+  return APPROVED_RWANDA_AREAS.map((area) => {
+    const adv = byArea.get(area.code);
+    const suppressed = adv ? Boolean(adv.suppressed) : true;
+    const level = adv?.advisory_level;
+    const elevated_share = suppressed
+      ? null
+      : level === "elevated"
+        ? 0.34
+        : level === "watch"
+          ? 0.19
+          : 0.08;
+    return {
+      area_code: area.code,
+      area_name: area.label,
+      elevated_share,
+      population_band: "District aggregate (k ≥ 5)",
+      location: RWANDA_AREA_CENTROIDS[area.code] ?? { lat: -1.9441, lng: 30.0619 },
+      suppressed,
+    };
+  });
+}
 
 const FACILITY_TYPE_LABELS: Record<string, string> = {
   hospital: "Hospital",
@@ -791,23 +845,37 @@ export function mapAdminOrganization(raw: Record<string, unknown>): AdminOrganiz
     ? (rawType as AdminOrganization["type"])
     : "health_center";
 
+  const areaCode =
+    typeof raw.administrative_area_code === "string" ? raw.administrative_area_code : null;
+
   return {
     id: String(raw.id),
     name: String(raw.name),
     type,
-    administrative_area: String(raw.administrative_area ?? "Registered organization"),
+    administrative_area:
+      typeof raw.administrative_area === "string" && raw.administrative_area.length > 0
+        ? raw.administrative_area
+        : areaCode
+          ? areaLabelForCode(areaCode)
+          : "Registered organization",
     member_count: typeof raw.member_count === "number" ? raw.member_count : 0,
     status: raw.status === "inactive" ? "inactive" : "active",
   };
 }
 
 export function mapAdminProviderAssignment(raw: Record<string, unknown>): AdminProviderAssignment {
+  const rawConf = raw.confirmation_status;
+  const confirmation_status: AdminProviderAssignment["confirmation_status"] =
+    rawConf === "pending" || rawConf === "confirmed" || rawConf === "declined" || rawConf === "revoked"
+      ? rawConf
+      : undefined;
   return {
     id: String(raw.id),
     provider_name: String(raw.provider_name ?? raw.provider_user_id ?? "Assigned provider"),
     citizen_handle: String(raw.citizen_handle ?? raw.citizen_user_id ?? "citizen"),
     organization_name: String(raw.organization_name ?? raw.organization_id ?? "Organization"),
     status: raw.status === "active" ? "active" : "ended",
+    ...(confirmation_status ? { confirmation_status } : {}),
     allowed_scopes: mapProviderScopes(raw.allowed_scopes),
     starts_at: String(raw.starts_at ?? new Date().toISOString()),
     ends_at: typeof raw.ends_at === "string" ? raw.ends_at : null,

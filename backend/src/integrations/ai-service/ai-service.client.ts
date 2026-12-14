@@ -322,6 +322,80 @@ const aiAssistantResponseSchema: z.ZodType<AiAssistantRespondResponse> = z.objec
   }),
 });
 
+const aiRegionalAdvisoriesResponseSchema: z.ZodType<AiRegionalAdvisoryEvaluateResponse> = z.object({
+  request_id: z.string(),
+  k_anonymity_threshold: z.number().int(),
+  rule_model_version: z.string(),
+  advisories: z.array(
+    z.object({
+      area_code: z.string(),
+      area_name: z.string(),
+      suppressed: z.boolean(),
+      advisory_level: z.enum(['routine', 'watch', 'elevated']).nullable(),
+      condition_domain: z
+        .enum(['respiratory_air_quality', 'malaria_vector_borne', 'water_hygiene', 'lifestyle_ncd'])
+        .nullable(),
+      headline: z.string(),
+      citizen_signal_summary: z.string().nullable(),
+      provider_institution_count: z.number().int().nullable(),
+      environmental_driver: z.string().nullable(),
+      precautions: z.array(z.string()),
+      rule_model_version: z.string(),
+      disclaimer: z.string(),
+      updated_at: z.string(),
+    }),
+  ),
+});
+
+export type AiPreventiveConditionDomain =
+  'respiratory_air_quality' | 'malaria_vector_borne' | 'water_hygiene' | 'lifestyle_ncd';
+
+export interface AiAreaAggregateSignal {
+  area_code: string;
+  area_name: string;
+  distinct_contributor_count: number;
+  citizen_elevated_signal_count: number;
+  provider_institution_case_count: number;
+  domain_case_counts: Partial<Record<AiPreventiveConditionDomain, number>>;
+  environment: {
+    temperature_c?: number | null;
+    humidity_pct?: number | null;
+    rainfall_mm?: number | null;
+    aqi?: number | null;
+    pm25_ug_m3?: number | null;
+  };
+}
+
+export interface AiRegionalAdvisoryEvaluateRequest {
+  request_id?: string;
+  evaluated_at: string;
+  k_anonymity_threshold?: number;
+  areas: AiAreaAggregateSignal[];
+}
+
+export interface AiAreaPreventiveAdvisoryItem {
+  area_code: string;
+  area_name: string;
+  suppressed: boolean;
+  advisory_level: 'routine' | 'watch' | 'elevated' | null;
+  condition_domain: AiPreventiveConditionDomain | null;
+  headline: string;
+  citizen_signal_summary: string | null;
+  provider_institution_count: number | null;
+  environmental_driver: string | null;
+  precautions: string[];
+  rule_model_version: string;
+  disclaimer: string;
+  updated_at: string;
+}
+
+export interface AiRegionalAdvisoryEvaluateResponse {
+  request_id: string;
+  k_anonymity_threshold: number;
+  rule_model_version: string;
+  advisories: AiAreaPreventiveAdvisoryItem[];
+}
+
 @Injectable()
 export class AiServiceClient {
   private readonly baseUrl: string;
@@ -375,6 +449,22 @@ export class AiServiceClient {
       'POST',
       '/internal/v1/assistant/respond',
       aiAssistantResponseSchema,
+      {
+        ...payload,
+        request_id: requestId,
+      },
+      requestId,
+    );
+  }
+
+  async evaluateRegionalAdvisories(
+    payload: AiRegionalAdvisoryEvaluateRequest,
+  ): Promise<AiRegionalAdvisoryEvaluateResponse> {
+    const requestId = payload.request_id ?? this.resolveRequestId();
+    return this.request(
+      'POST',
+      '/internal/v1/regional/advisories/evaluate',
+      aiRegionalAdvisoriesResponseSchema,
       {
         ...payload,
         request_id: requestId,

@@ -664,6 +664,7 @@ export interface AdminProviderAssignment {
   citizen_handle: string;
   organization_name: string;
   status: "active" | "ended";
+  confirmation_status?: "pending" | "confirmed" | "declined" | "revoked";
   allowed_scopes: ProviderPortalScope[];
   starts_at: string;
   ends_at: string | null;

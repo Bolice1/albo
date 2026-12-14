@@ -89,6 +89,8 @@ services:
       INTERNAL_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-example_placeholder_internal_service_token_local_only} # ggignore
       ASSISTANT_ENABLED: ${FEATURE_ASSISTANT_ENABLED:-false}
       CHECKIN_SAFETY_ENABLED: "true"
+      REGIONAL_ADVISORIES_ENABLED: ${FEATURE_REGIONAL_ADVISORIES_ENABLED:-false}
+      K_ANONYMITY_MIN_CONTRIBUTORS: ${REGIONAL_K_ANONYMITY_THRESHOLD:-5}
       ENABLED_RULE_VERSIONS: ${APPROVED_RISK_RULE_VERSIONS:-lifestyle_ncd_preventive:rules-v1.0.0}
     networks:
       - private
@@ -137,7 +139,20 @@ services:
       FEATURE_ASSISTANT_ENABLED: ${FEATURE_ASSISTANT_ENABLED:-false}
       FEATURE_PROVIDER_PORTAL_ENABLED: ${FEATURE_PROVIDER_PORTAL_ENABLED:-false}
       FEATURE_CHECKINS_ENABLED: ${FEATURE_CHECKINS_ENABLED:-false}
+      FEATURE_REGIONAL_ADVISORIES_ENABLED: ${FEATURE_REGIONAL_ADVISORIES_ENABLED:-false}
+      REGIONAL_K_ANONYMITY_THRESHOLD: ${REGIONAL_K_ANONYMITY_THRESHOLD:-5}
       APPROVED_RISK_RULE_VERSIONS: ${APPROVED_RISK_RULE_VERSIONS:-lifestyle_ncd_preventive:rules-v1.0.0}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://127.0.0.1:4000/api/v1/health/live').then((r)=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
     depends_on:
       postgres:
         condition: service_healthy
@@ -185,6 +200,8 @@ services:
       FEATURE_ASSISTANT_ENABLED: ${FEATURE_ASSISTANT_ENABLED:-false}
       FEATURE_PROVIDER_PORTAL_ENABLED: ${FEATURE_PROVIDER_PORTAL_ENABLED:-false}
       FEATURE_CHECKINS_ENABLED: ${FEATURE_CHECKINS_ENABLED:-false}
+      FEATURE_REGIONAL_ADVISORIES_ENABLED: ${FEATURE_REGIONAL_ADVISORIES_ENABLED:-false}
+      REGIONAL_K_ANONYMITY_THRESHOLD: ${REGIONAL_K_ANONYMITY_THRESHOLD:-5}
       APPROVED_RISK_RULE_VERSIONS: ${APPROVED_RISK_RULE_VERSIONS:-lifestyle_ncd_preventive:rules-v1.0.0}
     healthcheck:
       test: ["CMD-SHELL", "pgrep -f 'bun dist/worker.js' >/dev/null || exit 1"]
@@ -211,7 +228,7 @@ services:
       dockerfile: Dockerfile
       target: runtime
       args:
-        NEXT_PUBLIC_API_MODE: ${NEXT_PUBLIC_API_MODE:-mock}
+        NEXT_PUBLIC_API_MODE: ${NEXT_PUBLIC_API_MODE:-live}
         NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://127.0.0.1:4000}
     restart: unless-stopped
     ports:
@@ -220,6 +237,24 @@ services:
       NODE_ENV: production
       HOSTNAME: "0.0.0.0"
       PORT: "3000"
+      ALBO_ALLOW_DEV_JWT: ${ALBO_ALLOW_DEV_JWT:-false}
+      JWT_ISSUER: ${JWT_ISSUER:-https://auth.synthetic.albo.invalid}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-albo-core-api}
+      JWT_HS256_SECRET: ${JWT_HS256_SECRET:-example_placeholder_jwt_signing_secret_key_local_only} # ggignore
+    depends_on:
+      core-api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://127.0.0.1:3000/').then((r)=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     networks:
       - edge
 

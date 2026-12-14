@@ -231,10 +231,16 @@ function ClinicAreaIntakeSection() {
   const { notify } = useToast();
 
   const [open, setOpen] = useState(false);
-  const [areaCode, setAreaCode] = useState("DD-E");
+  const [areaCode, setAreaCode] = useState(
+    process.env.NEXT_PUBLIC_API_MODE === "live" ? "RW-01-GASABO" : "DD-E",
+  );
   const [domain, setDomain] = useState<PreventiveConditionDomain>("malaria_vector_borne");
   const [caseCount, setCaseCount] = useState("6");
-  const [facilityName, setFacilityName] = useState("Demo Hills Health Centre");
+  const [facilityName, setFacilityName] = useState(
+    process.env.NEXT_PUBLIC_API_MODE === "live"
+      ? "Synthetic Gasabo Community Health Centre"
+      : "Demo Hills Health Centre",
+  );
   const [facilityType, setFacilityType] = useState<NewFacilityAreaObservation["facility_type"]>("health_center");
 
   function onSubmit(e: React.FormEvent) {

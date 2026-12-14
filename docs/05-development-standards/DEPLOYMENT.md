@@ -51,11 +51,11 @@ flowchart TB
 
 ### 2.1 Container and service inventory
 
-> **Onboarding topology note ([ADR-016](../06-technical-decisions/DECISIONS.md)):** Initial engineering onboarding packages and runs the backend and AI container topology (`core-api`, `job-worker`, `ai-services`, `postgres` via `postgis/postgis:16-3.4`, `redis` via `redis:7-alpine`, `object-storage` via `minio/minio`, plus a one-shot `migrate` container). The `frontend` container is deferred to the separate frontend onboarding track.
+> **Full-stack topology note ([ADR-025](../06-technical-decisions/DECISIONS.md), [ADR-027](../06-technical-decisions/DECISIONS.md)):** `docker-compose.yml` packages and runs the complete local stack (`frontend` in `NEXT_PUBLIC_API_MODE=live`, `core-api`, `job-worker`, `ai-services`, `postgres` via `postgis/postgis:16-3.4`, `redis` via `redis:7-alpine`, `minio`, `mailpit`, and one-shot `migrate`).
 
 | Deployable unit | Source directory | Network exposure | Statefulness | Scaling rule |
 |---|---|---|---|---|
-| `frontend` *(deferred per `ADR-016`)* | `frontend/` | Public via HTTPS reverse proxy | Stateless | Horizontal replicas |
+| `frontend` | `frontend/` | Public via HTTPS reverse proxy (`127.0.0.1:3000` locally, `NEXT_PUBLIC_API_MODE=live`) | Stateless | Horizontal replicas |
 | `core-api` | `backend/` | Public `/api/v1/*` via HTTPS reverse proxy (`127.0.0.1:4000` locally) | Stateless | Horizontal replicas |
 | `job-worker` | `backend/` (worker entrypoint) | **Private only** (no inbound public ports) | Stateless worker (state in Redis/PostgreSQL) | Horizontal replicas by queue depth |
 | `ai-services` | `ai-services/` | **Private only** (callable only by `core-api` and `job-worker`) | Stateless (loads versioned rule/model code) | Horizontal replicas by CPU/latency |
@@ -69,7 +69,7 @@ Following SYSTEM_DESIGN §19 and [SECURITY.md](../03-security-and-privacy/SECURI
 
 | Environment | Purpose | Allowed data | External integrations | Secret scope |
 |---|---|---|---|---|
-| **Local (`development`)** | Developer & AI-agent workstation (`docker compose`) | 100% synthetic seeds & fixtures | Local mocks or sandbox keys only | Local `.env` (uncommitted) with local dummy secrets |
+| **Local (`development`)** | Developer & AI-agent workstation (`docker compose`) | 100% synthetic seeds & fixtures (`bun run seed:synthetic`) | Local mocks or sandbox keys only | Local `.env` (uncommitted) with local dummy secrets |
 | **CI (`test`)** | Automated pull-request verification (GitHub Actions) | 100% synthetic test fixtures in ephemeral containers | Deterministic mocks / recorded contracts | Ephemeral CI test secrets only |
 | **Staging (`staging`)** | Pre-release integration, usability, accessibility, and safety review | **100% synthetic data only** (no real patient/citizen records) | Vendor sandboxes or rate-limited staging accounts | Dedicated staging secret store |
 | **Production (`production`)** | Live preventive-health platform | Consented real user data (only after legal, privacy, NCSA, and clinical safety gates pass) | Approved production providers under DPAs | Production secret manager; restricted operator access |
@@ -85,11 +85,12 @@ Following SYSTEM_DESIGN §19 and [SECURITY.md](../03-security-and-privacy/SECURI
 2. **Secret storage:**
    - In `staging` and `production`, secrets are injected at runtime from an approved secret manager or encrypted platform secret store ([SECURITY.md](../03-security-and-privacy/SECURITY.md) §7, DP-004).
    - `.env.example` files in the repository document variable names and safe dummy defaults only.
-3. **Feature flags and AI safety kill switches ([ADR-017](../06-technical-decisions/DECISIONS.md)):**
-   - Deployment configuration enforces runtime circuit breakers to disable gated features immediately without code changes ([AI_SAFETY.md](../04-artificial-intelligence/AI_SAFETY.md) §6):
+3. **Feature flags and AI safety kill switches ([ADR-017](../06-technical-decisions/DECISIONS.md), [ADR-027](../06-technical-decisions/DECISIONS.md)):**
+   - Deployment configuration enforces runtime circuit breakers (discoverable by clients via `GET /api/v1/features`) to disable gated features immediately without code changes ([AI_SAFETY.md](../04-artificial-intelligence/AI_SAFETY.md) §6):
      - `FEATURE_ASSISTANT_ENABLED=false` (default `false` in `production` until `OPEN-006` and `OPEN-011` gates pass)
      - `FEATURE_PROVIDER_PORTAL_ENABLED=false` (default `false` in `production` pending `OPEN-009`)
      - `FEATURE_CHECKINS_ENABLED=false` (default `false` in `production` until `OPEN-006` escalation directory is approved)
+     - `FEATURE_REGIONAL_ADVISORIES_ENABLED=false` / `REGIONAL_ADVISORIES_ENABLED=false` with `REGIONAL_K_ANONYMITY_THRESHOLD=5` / `K_ANONYMITY_MIN_CONTRIBUTORS=5` (default `false` in `production` pending `OPEN-013`)
      - `APPROVED_RISK_RULE_VERSIONS` allowlist per use case (default `lifestyle_ncd_preventive:rules-v1.0.0`)
 
 ## 5. Container build hardening (`Dockerfile` standards)

@@ -266,7 +266,7 @@ describe('Production Hardening, OpenAPI Contracts, JWKS Auth, PDF/HTML Reports, 
       .send({ purpose_code: 'provider_data_sharing', version: 'v1' })
       .expect(201);
 
-    await request(app.getHttpServer())
+    const assignCreated = await request(app.getHttpServer())
       .post('/api/v1/admin/provider-assignments')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
@@ -277,6 +277,18 @@ describe('Production Hardening, OpenAPI Contracts, JWKS Auth, PDF/HTML Reports, 
         starts_at: new Date(Date.now() - 60_000).toISOString(),
       })
       .expect(201);
+    expect(assignCreated.body.data.confirmation_status).toBe('pending');
+
+    // Strict FR-045: pending assignment is invisible until the citizen confirms it.
+    await request(app.getHttpServer())
+      .get(`/api/v1/provider/patients/${citizenId}/overview`)
+      .set('Authorization', `Bearer ${providerToken}`)
+      .expect(404);
+    await request(app.getHttpServer())
+      .post(`/api/v1/me/provider-confirmations/${assignCreated.body.data.id}`)
+      .set('Authorization', `Bearer ${citizenToken}`)
+      .send({ decision: 'confirmed' })
+      .expect(200);
 
     const patientsRes = await request(app.getHttpServer())
       .get('/api/v1/provider/patients')

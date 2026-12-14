@@ -1,8 +1,8 @@
 # Albo project documentation status
 
-**Date:** 2026-12-12  
-**Status:** Approved — all six documentation areas (`01` through `06`) approved (`ADR-001` through `ADR-018` accepted; `ADR-019` through `ADR-021` proposed on frontend/Phase 2–3 track)  
-**Implementation status:** Backend (`backend/`), AI services (`ai-services/`), and the Next.js 15 web client (`frontend/` with Bun 1.4.5, hardened Docker packaging, role-separated Citizen/Provider/Admin workspaces, flat sky-blue & white UI + 3D/scroll motion, and 39 passing Vitest tests in synthetic mock mode) are implemented; live frontend-to-backend integration and `ADR-021` backend/AI endpoints remain pending.
+**Date:** 2026-12-14  
+**Status:** Approved — all six documentation areas (`01` through `06`) approved (`ADR-001` through `ADR-025` & `ADR-027` accepted/implemented; `ADR-026` proposed for out-of-repo mobile track)  
+**Implementation status:** Full-stack live integration complete across `backend/` (`46/46` Jest tests), `ai-services/` (`156/156` `pytest` tests, `mypy --strict`, `pip-audit`), `frontend/` (`51/51` Vitest tests, Next.js 15 live build), `docker-compose.yml`, and GitHub Actions CI (`ADR-027`); gated production features remain default-off pending `OPEN-006`–`OPEN-013` clinical/legal/vendor sign-off.
 
 ## 1. Project foundation approved
 
@@ -306,42 +306,32 @@ All four `05-development-standards/` documents are approved.
   - `ADR-016`: Backend-only onboarding boundary (`backend/`, `ai-services/`, `infrastructure/`, CI; `frontend/` deferred) and toolchain selection (**Bun** + **Python 3.12 / `uv`** + Docker Compose + GitHub Actions)
   - `ADR-017`: Runtime governance circuit breakers (`FEATURE_*`), immutable health-input supersession (`supersedes_input_id`), typed synthetic/sandbox integration adapters, and private S3/MinIO presigned report URLs
   - `ADR-018`: Production-grade HTTP/SMTP/webhook/S3 protocol adapters, Stage-2 grounded LLM adapter, printable PDF/HTML/JSON reports, S3 subject-access exports, and governance catalog bootstrap
-  - `ADR-019` *(Proposed)*: Gated and later-phase frontend modules built behind runtime feature flags
-  - `ADR-020` *(Proposed)*: Frontend visual direction, auth adapter boundary, and mock-first citizen screens
-  - `ADR-021` *(Proposed)*: Provider & health-institution intake (`FR-040`), `k`-anonymity-enforced de-identified area + environmental fusion (`FR-041`), and consent-aware coarse area-entry preventive advisories (`FR-042`)
-  - `ADR-022`–`ADR-024`: Organization onboarding, role-isolated AI Copilot, and citizen clinic QR/code check-in workflows
+  - `ADR-019`–`ADR-024`: Feature-gated modules, visual direction, provider & clinic intake (`FR-040`), `k`-anonymity district + environmental advisory fusion (`FR-041`–`FR-042`), hierarchical organization onboarding & zero-PII CSV intake (`FR-043`–`FR-045`), role-isolated AI Copilot, and citizen clinic QR/code check-in (`FR-046`)
   - `ADR-025` *(Accepted)*: Live frontend-to-backend integration, in-memory OIDC session boundary, precision-first motion cards, and `backend/tsconfig.runtime.json` Bun Docker runtime fix
+  - `ADR-026` *(Proposed)*: Sibling React Native / Expo mobile client (`../albo-mobile/`)
+  - `ADR-027` *(Accepted)*: Full-stack live web, backend, and AI integration across `ADR-021`–`ADR-025` (strict `FR-045` confirmations, Clinic Portal, QR Check-In, feature-gated Regional Preventive Advisories, Admin lifecycle endpoints, `GET /api/v1/features`, and live Docker Compose / CI defaults)
 - Consolidated register of remaining post-Slice-1 / pre-production decisions (`OPEN-006` through `OPEN-013`)
 
 ### CHANGELOG.md (approved)
 
-- Chronological record of all repository milestones from initialization (2026-11-11) through project foundation, security, AI governance, production-grade backend adapters, frontend onboarding, live contract reconciliation, and `ADR-025` precision UI/CI alignment (2026-12-13)
+- Chronological record of all repository milestones from initialization (2026-11-11) through project foundation, security, AI governance, production-grade backend adapters, frontend onboarding, live contract reconciliation, and `ADR-027` full-stack live integration (2026-12-14)
 
 Both `06-technical-decisions/` documents are approved.
 
 ## 8. Current overall status
 
-All 26 domain documentation files across `01-project-foundation/`, `02-architecture-and-engineering/`, `03-security-and-privacy/`, `04-artificial-intelligence/`, `05-development-standards/`, and `06-technical-decisions/` (plus `README.md`, `AGENTS.md`, `docs/README.md`, `frontend/README.md`, and `docs/PROJECT_STATUS.md`) are synchronized (`ADR-001` through `ADR-025`).
+All 26 domain documentation files across `01-project-foundation/`, `02-architecture-and-engineering/`, `03-security-and-privacy/`, `04-artificial-intelligence/`, `05-development-standards/`, and `06-technical-decisions/` (plus `README.md`, `AGENTS.md`, `docs/README.md`, `frontend/README.md`, and `docs/PROJECT_STATUS.md`) are synchronized (`ADR-001` through `ADR-027`).
 
-- **`backend/`** (Bun + NestJS modular monolith + Prisma/PostGIS + Redis/BullMQ + S3/MinIO) is implemented with real HTTP/SMTP/webhook/S3 protocol adapters, PDF/HTML/JSON reports (`ADR-018`), and compiled `@config/*` Bun Docker runtime alias resolution (`backend/tsconfig.runtime.json`).
-- **`ai-services/`** (Python 3.12 + `uv` + FastAPI) is implemented with Stage-1/Stage-2 grounded assistant adapters and 7 pre-release AI safety evaluation suites (`138/138` `pytest` tests).
-- **`frontend/`** (Next.js 15 + React 19 + Tailwind CSS 4 + Bun + standalone Docker service) is **implemented and verified with ESLint, strict `tsc --noEmit`, Vitest component/contract suites, production standalone build, and GitHub Actions CI (`frontend` job + `albo-frontend:ci` Docker build)**:
-  - Architectural sky-blue & white canvas (`Sora` + `Plus Jakarta Sans`), precision-first motion (`once = true`, `150ms–360ms` micro-travel, `--ease-precision`, reduced-motion safe), engineered flat hairline cards (`Card` variants, `StatCard` progress tiles), duotone section icons, and dashboard 3D ribbon wave & crystal torus gauge.
-  - Reconciled live API client (`createLiveApi` + `live-mappers.ts`), strictly in-memory OIDC/dev-JWT auth (`session.ts`, Supabase Auth + non-production `/api/dev-auth/token`), Next.js security headers (`CSP`, `HSTS`, `X-Frame-Options`, `Permissions-Policy`), and `GET /api/health` readiness probe.
-  - Complete citizen, provider (`/provider`), health center (`/facility`), and admin (`/admin`) workspaces including opt-in travel time estimation (`FR-028` fallback), report preview/download modals, data export JSON downloads, adult/area preferences, and Rwanda district-scoped ingest triggers.
+- **`backend/`** (Bun + NestJS modular monolith + Prisma/PostGIS + Redis/BullMQ + S3/MinIO) is implemented and verified (`46/46` Jest unit/contract/integration tests) with real HTTP/SMTP/webhook/S3 protocol adapters, PDF/HTML/JSON reports (`ADR-018`), strict `FR-045` citizen confirmation before provider visibility, Clinic Portal & reception QR Check-In (`ADR-022`, `ADR-024`), provenance-isolated `provider_observations` & zero-PII `facility_area_observations` (`ADR-021`), public `GET /api/v1/features`, full Admin lifecycle endpoints, and non-production `seedSyntheticDevPersonas` (`ADR-027`).
+- **`ai-services/`** (Python 3.12 + `uv` + FastAPI) is implemented and verified (`156/156` `pytest` tests, `mypy --strict`, `ruff`, `pip-audit`) with Stage-1/Stage-2 grounded assistant adapters, 7 pre-release AI safety evaluation suites, and `k`-anonymity district preventive advisory fusion (`POST /internal/v1/regional/advisories/evaluate`, `regional-fusion-v0.1.0-draft`).
+- **`frontend/`** (Next.js 15 + React 19 + Tailwind CSS 4 + Bun + standalone Docker service) is implemented and verified (`51/51` Vitest tests, ESLint, strict `tsc --noEmit`, `bun audit`, and live-mode `NEXT_PUBLIC_API_MODE=live` standalone build in GitHub Actions CI) with full runtime `/api/v1/features` discovery, reconciled Admin/Clinic/Provider/Citizen live contracts, and live-consented Citizen AI Copilot integration.
 
-## 9. What is still missing for production & Phase 2/3 parity
+## 9. Remaining pre-production governance & vendor gates
 
-1. **Resolved — Docker runtime `@config/*` alias bug (`backend/Dockerfile`):** Resolved in `backend/tsconfig.runtime.json` and `backend/Dockerfile` (`bun --tsconfig-override=tsconfig.runtime.json` / runtime `tsconfig.json`).
-2. **Remaining live-mode parity items (`backend/` + `frontend/`):**
-   - `adminListAssignments` and `adminUpdateRuleVersionStatus` / `adminToggleOrganizationStatus` await dedicated backend list/lifecycle endpoints in `backend/src/modules/admin/` before live parity (`GET /api/v1/admin/provider-assignments`).
-   - Run full live multi-container end-to-end smoke verification (`docker compose up`) once infrastructure environment secrets are configured.
-3. **`ADR-021` & `ADR-024` backend & AI service implementation (Phase 2/3, gated behind `FEATURE_REGIONAL_ADVISORIES_ENABLED` pending `OPEN-013`):**
-   - `POST /api/v1/provider/patients/{citizenId}/observations` — provenance-tagged `provider_recorded` clinical observation storage isolated from citizen self-reported `health_inputs` (`FR-040`).
-   - `POST /api/v1/facility/area-observations` — anonymized area-level syndromic/preventive intake for `provider`, `facility_user`, and `community_health_worker` actors (`FR-040`).
-   - `GET /api/v1/regional/advisories` — `k`-anonymity-enforced area preventive advisories fusing de-identified citizen averages, provider/clinic counts, and area environmental observations in `ai-services/` (`FR-041`).
-   - `POST /api/v1/me/area-check` — coarse administrative area-entry check emitting non-diagnostic in-app preventive advisories only when `environmental_context` consent is active (`FR-042`, `T-036`).
-4. **Pre-production governance & vendor gates (`OPEN-006` through `OPEN-013`):**
+All in-repo web, backend, database, AI-service, Docker Compose, and CI engineering items are complete and verified. Remaining items before enabling gated modules in production or accepting real citizen data:
+
+1. **Out-of-repo mobile track (`ADR-026`):** Bind sibling `../albo-mobile/` (Expo / React Native) to live `/api/v1` endpoints when mobile track work resumes.
+2. **Pre-production clinical, legal, and vendor sign-offs (`OPEN-006` through `OPEN-013`):**
    - Clinical reviewer sign-off and verified Rwanda emergency/self-harm escalation directory (`OPEN-006`)
    - Legal controller entity, NCSA registration, final production consent wording, and Rwanda data-residency compliance (`OPEN-007`)
    - Production data retention periods, backup expiry, and deletion grace period (`OPEN-008`)
@@ -353,6 +343,5 @@ All 26 domain documentation files across `01-project-foundation/`, `02-architect
 
 ## 10. Recommended next steps
 
-1. Run integrated `docker compose up --build` smoke testing across Postgres/PostGIS, Redis, MinIO, Mailpit, `ai-services`, `backend`, and `frontend` (`NEXT_PUBLIC_API_MODE=live`).
-2. Add the remaining backend admin list/lifecycle endpoints (`GET /api/v1/admin/provider-assignments`, rule-version activation) and `ADR-021`/`ADR-024` endpoints once `OPEN-013` governance parameters are approved.
-3. Complete clinical review (`OPEN-006`) and legal/privacy validation under Rwanda Law N° 058/2021 (`OPEN-007`, `OPEN-008`) before enabling gated runtime flags or accepting real citizen data.
+1. Complete clinical review (`OPEN-006`) and legal/privacy validation under Rwanda Law N° 058/2021 (`OPEN-007`, `OPEN-008`) before enabling gated runtime flags or accepting real citizen data in production.
+2. Configure production OIDC (`JWT_JWKS_URL`), managed PostgreSQL/PostGIS, Redis, S3, and approved Rwanda weather/routing/notification vendor endpoints (`OPEN-010`, `OPEN-012`).

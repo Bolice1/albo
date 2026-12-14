@@ -300,19 +300,21 @@ The API must not return hidden model reasoning, raw numerical score totals, unre
 | `GET` | `/api/v1/provider/patients/{citizenId}/health-inputs` | View scoped health inputs with provenance and age (`FEATURE_PROVIDER_PORTAL_ENABLED`) | FR-031, FR-032 |
 | `GET` | `/api/v1/provider/patients/{citizenId}/risk-assessments` | View scoped risk assessments, `rule_model_version`, and limitations (`FEATURE_PROVIDER_PORTAL_ENABLED`) | FR-031, FR-032 |
 | `POST` | `/api/v1/provider/patients/{citizenId}/follow-ups` | Record a permitted follow-up action without altering citizen inputs or AI outputs (`FEATURE_PROVIDER_PORTAL_ENABLED`) | FR-033 |
-| `POST` | `/api/v1/provider/patients/{citizenId}/observations` | *(Proposed, `ADR-021`)* Record provenance-tagged (`provider_recorded`) clinical/preventive observation for an assigned citizen without altering citizen self-reported inputs (`FEATURE_REGIONAL_ADVISORIES_ENABLED`) | FR-040 |
-| `POST` | `/api/v1/facility/area-observations` | *(Proposed, `ADR-021`)* Submit anonymized area-level syndromic/preventive signal from an authorized provider, clinic, hospital, or pharmacy (`FEATURE_REGIONAL_ADVISORIES_ENABLED`) | FR-040, FR-041 |
-| `GET` | `/api/v1/regional/advisories` | *(Proposed, `ADR-021`)* Retrieve `k`-anonymity-enforced area preventive advisories combining de-identified area signals and environmental conditions (`FEATURE_REGIONAL_ADVISORIES_ENABLED`) | FR-041 |
-| `POST` | `/api/v1/me/area-check` | *(Proposed, `ADR-021`)* Check a citizen's coarse administrative area against active preventive advisories and emit an in-app preventive notification when `environmental_context` consent is active (`FEATURE_REGIONAL_ADVISORIES_ENABLED`) | FR-042 |
-| `GET` / `POST` | `/api/v1/facility/providers` | *(Proposed, `ADR-022`)* List or register doctors, nurses, and CHWs belonging strictly to the authenticated `facility_user`'s admin-approved organization (issues single-use onboarding credential) | FR-043 |
-| `GET` | `/api/v1/facility/activity` | *(Proposed, `ADR-022`)* View redacted, metadata-only activity monitor for staff within the authenticated `facility_user`'s organization (zero patient PHI) | FR-038, FR-039, FR-043 |
-| `POST` | `/api/v1/facility/area-observations/batch` | *(Proposed, `ADR-022`)* Upload anonymized CSV/spreadsheet batch of area-level syndromic/preventive counts (rejects PII columns) | FR-044 |
-| `GET` / `POST` | `/api/v1/me/provider-confirmations` | *(Proposed, `ADR-022`)* List pending/confirmed provider assignments and allow the citizen to explicitly confirm, decline, or revoke provider data sharing | FR-045, FR-031 |
-| `GET` | `/api/v1/facility/checkin-code` | *(Proposed, `ADR-024`)* Retrieve the authenticated `facility_user`'s active clinic check-in QR payload and short join code for reception display | FR-046 |
-| `GET` | `/api/v1/clinics/by-code/{code}` | *(Proposed, `ADR-024`)* Resolve a scanned clinic QR / short code to the verified health center summary and its active doctors, nurses, and CHWs | FR-046 |
-| `POST` | `/api/v1/me/clinic-connect` | *(Proposed, `ADR-024`)* Citizen-initiated connection to a selected healthcare provider at a verified clinic with explicit sharing scopes (`health_inputs`, `risk_assessments`, `follow_ups`) | FR-045, FR-046, FR-031 |
+| `POST` | `/api/v1/provider/patients/{citizenId}/observations` | Record provenance-tagged (`provider_recorded`) clinical/preventive observation for a citizen-confirmed assigned citizen without altering citizen self-reported inputs (`FEATURE_REGIONAL_ADVISORIES_ENABLED`, `ADR-021`, `ADR-027`) | FR-040 |
+| `GET` / `POST` | `/api/v1/facility/area-observations` | List or submit anonymized area-level syndromic/preventive signals from an active member of an approved healthcare organization (`FEATURE_REGIONAL_ADVISORIES_ENABLED`, `ADR-021`, `ADR-027`) | FR-040, FR-041 |
+| `POST` | `/api/v1/facility/area-observations/batch` | Upload anonymized CSV/spreadsheet batch of area-level syndromic/preventive counts (`area_code,condition_domain,case_count`; rejects PII headers and email/phone cells without echoing values; `FEATURE_REGIONAL_ADVISORIES_ENABLED`, `ADR-022`, `ADR-027`) | FR-044 |
+| `GET` | `/api/v1/regional/advisories` | Retrieve `k`-anonymity-enforced area preventive advisories combining de-identified area signals and environmental conditions via `ai-services` (`FEATURE_REGIONAL_ADVISORIES_ENABLED`, `ADR-021`, `ADR-027`) | FR-041 |
+| `POST` | `/api/v1/me/area-check` | Check a citizen's coarse administrative area against active preventive advisories (`consent_required: true` unless `environmental_context` consent is active; `FEATURE_REGIONAL_ADVISORIES_ENABLED`, `ADR-021`, `ADR-027`) | FR-042 |
+| `GET` / `POST` | `/api/v1/facility/providers` | List or register doctors, nurses, and CHWs belonging strictly to the authenticated `facility_user`'s admin-approved organization (`FEATURE_PROVIDER_PORTAL_ENABLED`, `ADR-022`, `ADR-027`) | FR-043 |
+| `PATCH` | `/api/v1/facility/providers/{providerId}` | Activate or deactivate a provider membership within the authenticated `facility_user`'s organization (`FEATURE_PROVIDER_PORTAL_ENABLED`, `ADR-022`, `ADR-027`) | FR-043 |
+| `GET` | `/api/v1/facility/activity` | View redacted, metadata-only activity monitor for staff within the authenticated `facility_user`'s organization (zero patient PHI; `FEATURE_PROVIDER_PORTAL_ENABLED`, `ADR-022`, `ADR-027`) | FR-038, FR-039, FR-043 |
+| `GET` / `POST` | `/api/v1/me/provider-confirmations` / `/api/v1/me/provider-confirmations/{assignmentId}` | List pending/confirmed provider assignments and explicitly confirm, decline, or revoke provider data sharing (`FR-045` strict confirmation gate; `FEATURE_PROVIDER_PORTAL_ENABLED`, `ADR-022`, `ADR-027`) | FR-045, FR-031 |
+| `GET` | `/api/v1/facility/checkin-code` | Retrieve the authenticated `facility_user`'s active clinic check-in QR payload and short join code (`FEATURE_PROVIDER_PORTAL_ENABLED`, `ADR-024`, `ADR-027`) | FR-046 |
+| `GET` | `/api/v1/clinics/by-code/{code}` | Resolve a scanned clinic QR / short code to the verified active health center summary and its active doctors, nurses, and CHWs (`FEATURE_PROVIDER_PORTAL_ENABLED`, `ADR-024`, `ADR-027`) | FR-046 |
+| `POST` | `/api/v1/me/clinic-connect` | Citizen-initiated connection to a selected healthcare provider at a verified clinic with explicit sharing scopes (`confirmation_status: "confirmed"`; `FEATURE_PROVIDER_PORTAL_ENABLED`, `ADR-024`, `ADR-027`) | FR-045, FR-046, FR-031 |
+| `GET` | `/api/v1/features` | Public runtime feature-flag discovery (`checkins`, `assistant`, `provider_portal`, `consultations`, `later_previews`) | ADR-017, ADR-027 |
 
-Location filters must be explicit and bounded. Unassigned or unconsented `/api/v1/provider/patients/{citizenId}/*` requests always return `404 NOT_FOUND` (`ADR-004`).
+Location filters must be explicit and bounded. Unassigned, unconfirmed (`confirmation_status != "confirmed"`), or unconsented `/api/v1/provider/patients/{citizenId}/*` requests always return `404 NOT_FOUND` (`ADR-004`, `ADR-027`).
 
 ### 8.6 Notifications, trends, and reports
 
@@ -355,17 +357,19 @@ Strictly restricted to `platform_admin` with **zero** endpoints or fields exposi
 
 | Method | Route | Purpose | Requirements |
 |---|---|---|---|
-| `GET` | `/api/v1/admin/users` | List application accounts (`user_accounts` metadata and roles only) | FR-035 |
-| `PATCH` | `/api/v1/admin/users/{userId}/status` | Suspend or reactivate an account and assign non-self roles (separation of duties) | FR-035, FR-038 |
-| `POST` | `/api/v1/admin/provider-assignments` | Create a scoped, time-bounded provider assignment | FR-031, FR-035, FR-038 |
+| `GET` | `/api/v1/admin/accounts` (`/users`) | List application accounts (`user_accounts` metadata and roles only) | FR-035 |
+| `PATCH` | `/api/v1/admin/accounts/{accountId}/status` | Suspend or reactivate an account (`account_status` / `status`; separation of duties) | FR-035, FR-038 |
+| `GET` / `POST` | `/api/v1/admin/organizations` | List or register approved healthcare organizations (auto-issues unique `checkin_code`) | FR-035, FR-043, FR-046 |
+| `PATCH` | `/api/v1/admin/organizations/{orgId}/status` | Activate or deactivate a healthcare organization | FR-035, FR-043 |
+| `GET` / `POST` | `/api/v1/admin/provider-assignments` | List or create scoped, time-bounded provider assignments (`confirmation_status: "pending"` on admin creation per `FR-045`) | FR-031, FR-035, FR-038, FR-045 |
 | `PATCH` | `/api/v1/admin/provider-assignments/{assignmentId}` | End or update a provider assignment | FR-031, FR-035, FR-038 |
 | `GET` | `/api/v1/admin/consent-purposes` | View registered consent purpose definitions and versions | FR-004, FR-035 |
-| `GET` | `/api/v1/admin/rule-versions` | View registered `rule_model_version` governance records | AI-001, FR-035 |
+| `GET` / `PATCH` | `/api/v1/admin/rule-versions` / `/api/v1/admin/rule-versions/{ruleId}/status` | View or update `rule_model_version` governance lifecycle status (`draft | active | retired`) | AI-001, FR-035 |
 | `GET` | `/api/v1/admin/audit-events` | Query redacted append-only audit events (`audit_event` allowlist only) | FR-038, FR-039 |
 
 ## 9. Internal AI-service contract
 
-The core API calls the AI service through an authenticated internal interface (`X-Internal-Service-Token` verified in constant time plus `X-Request-Id` propagation, with a `<= 2000ms` synchronous timeout for Slice 1 per [ADR-013](../06-technical-decisions/DECISIONS.md)). The internal request must contain:
+The core API calls the AI service through an authenticated internal interface (`X-Internal-Service-Token` verified in constant time plus `X-Request-Id` propagation, with a `<= 2000ms` synchronous timeout for Slice 1 per [ADR-013](../06-technical-decisions/DECISIONS.md)), covering risk evaluation (`/internal/v1/risk/evaluate`), wellbeing safety screening (`/internal/v1/checkins/screen`), grounded preventive assistant turns (`/internal/v1/assistant/respond`), and `k`-anonymity district preventive advisory fusion (`POST /internal/v1/regional/advisories/evaluate`, gated by `REGIONAL_ADVISORIES_ENABLED`). The internal request must contain:
 
 - A request ID and service-to-service identity (`X-Internal-Service-Token`)
 - Approved `use_case_code` (e.g., `"lifestyle_ncd_preventive"`) and `rule_model_version` (e.g., `"rules-v1.0.0"`) (`ADR-015`)

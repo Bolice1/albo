@@ -53,6 +53,20 @@ enum AssignmentStatus {
   revoked
 }
 
+enum ProviderConfirmationStatus {
+  pending
+  confirmed
+  declined
+  revoked
+}
+
+enum PreventiveConditionDomain {
+  respiratory_air_quality
+  malaria_vector_borne
+  water_hygiene
+  lifestyle_ncd
+}
+
 enum ConsentPurposeStatus {
   draft
   active
@@ -79,6 +93,7 @@ enum DataSourceType {
   self_reported
   imported
   provider_recorded
+  facility_reported
   generated
   verified_environmental_adapter
   verified_facility_registry
@@ -280,12 +295,15 @@ model UserAccount {
   roles                   UserRole[]               @relation("UserAccountRoles")
   grantedRoles            UserRole[]               @relation("RoleGrantedBy")
   organizationMemberships OrganizationMembership[]
-  providerAssignments     ProviderAssignment[]     @relation("AssignedProvider")
-  citizenAssignments      ProviderAssignment[]     @relation("AssignedCitizen")
-  createdAssignments      ProviderAssignment[]     @relation("AssignmentCreatedBy")
-  providerFollowUps       ProviderFollowUp[]       @relation("FollowUpProvider")
-  citizenFollowUps        ProviderFollowUp[]       @relation("FollowUpCitizen")
-  consentRecords          ConsentRecord[]          @relation("UserConsentRecords")
+  providerAssignments          ProviderAssignment[]      @relation("AssignedProvider")
+  citizenAssignments           ProviderAssignment[]      @relation("AssignedCitizen")
+  createdAssignments           ProviderAssignment[]      @relation("AssignmentCreatedBy")
+  providerFollowUps            ProviderFollowUp[]        @relation("FollowUpProvider")
+  citizenFollowUps             ProviderFollowUp[]        @relation("FollowUpCitizen")
+  recordedProviderObservations ProviderObservation[]     @relation("ProviderObservationProvider")
+  citizenProviderObservations  ProviderObservation[]     @relation("ProviderObservationCitizen")
+  submittedAreaObservations    FacilityAreaObservation[] @relation("AreaObservationSubmitter")
+  consentRecords               ConsentRecord[]           @relation("UserConsentRecords")
   recordedConsents        ConsentRecord[]          @relation("ConsentRecordedBy")
   healthInputs            HealthInput[]
   wellbeingCheckIns       WellbeingCheckIn[]
@@ -354,19 +372,24 @@ model UserRole {
 }
 
 model Organization {
-  id               String             @id @default(uuid()) @db.Uuid
-  name             String
-  organizationType String             @map("organization_type")
-  status           OrganizationStatus @default(active)
-  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                     String             @id @default(uuid()) @db.Uuid
+  name                   String
+  organizationType       String             @map("organization_type")
+  administrativeAreaCode String             @default("RW-01-GASABO") @map("administrative_area_code")
+  checkinCode            String?            @unique @map("checkin_code")
+  status                 OrganizationStatus @default(active)
+  createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  memberships         OrganizationMembership[]
-  providerProfiles    ProviderProfile[]
-  providerAssignments ProviderAssignment[]
-  consultations       Consultation[]
+  memberships          OrganizationMembership[]
+  providerProfiles     ProviderProfile[]
+  providerAssignments  ProviderAssignment[]
+  providerObservations ProviderObservation[]
+  areaObservations     FacilityAreaObservation[]
+  consultations        Consultation[]
 
   @@index([status])
+  @@index([administrativeAreaCode])
   @@map("organizations")
 }
 
@@ -407,27 +430,30 @@ model ProviderProfile {
 }
 
 model ProviderAssignment {
-  id             String           @id @default(uuid()) @db.Uuid
-  providerUserId String           @map("provider_user_id") @db.Uuid
-  citizenUserId  String           @map("citizen_user_id") @db.Uuid
-  organizationId String           @map("organization_id") @db.Uuid
-  allowedScopes  String[]         @default([]) @map("allowed_scopes")
-  status         AssignmentStatus @default(active)
-  startsAt       DateTime         @map("starts_at") @db.Timestamptz(6)
-  endsAt         DateTime?        @map("ends_at") @db.Timestamptz(6)
-  createdById    String           @map("created_by_id") @db.Uuid
-  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                 String                     @id @default(uuid()) @db.Uuid
+  providerUserId     String                     @map("provider_user_id") @db.Uuid
+  citizenUserId      String                     @map("citizen_user_id") @db.Uuid
+  organizationId     String                     @map("organization_id") @db.Uuid
+  allowedScopes      String[]                   @default([]) @map("allowed_scopes")
+  status             AssignmentStatus           @default(active)
+  confirmationStatus ProviderConfirmationStatus @default(pending) @map("confirmation_status")
+  respondedAt        DateTime?                  @map("responded_at") @db.Timestamptz(6)
+  startsAt           DateTime                   @map("starts_at") @db.Timestamptz(6)
+  endsAt             DateTime?                  @map("ends_at") @db.Timestamptz(6)
+  createdById        String                     @map("created_by_id") @db.Uuid
+  createdAt          DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  providerUser  UserAccount        @relation("AssignedProvider", fields: [providerUserId], references: [id], onDelete: Restrict)
-  citizenUser   UserAccount        @relation("AssignedCitizen", fields: [citizenUserId], references: [id], onDelete: Restrict)
-  organization  Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  createdBy     UserAccount        @relation("AssignmentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  followUps     ProviderFollowUp[]
-  consultations Consultation[]
+  providerUser         UserAccount           @relation("AssignedProvider", fields: [providerUserId], references: [id], onDelete: Restrict)
+  citizenUser          UserAccount           @relation("AssignedCitizen", fields: [citizenUserId], references: [id], onDelete: Restrict)
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  createdBy            UserAccount           @relation("AssignmentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  followUps            ProviderFollowUp[]
+  providerObservations ProviderObservation[]
+  consultations        Consultation[]
 
-  @@index([providerUserId, citizenUserId, status])
-  @@index([citizenUserId, status])
+  @@index([providerUserId, citizenUserId, status, confirmationStatus])
+  @@index([citizenUserId, status, confirmationStatus])
   @@index([organizationId, status])
   @@map("provider_assignments")
 }
@@ -452,6 +478,49 @@ model ProviderFollowUp {
   @@index([providerUserId, createdAt])
   @@index([assignmentId])
   @@map("provider_follow_ups")
+}
+
+model ProviderObservation {
+  id                 String                    @id @default(uuid()) @db.Uuid
+  assignmentId       String                    @map("assignment_id") @db.Uuid
+  providerUserId     String                    @map("provider_user_id") @db.Uuid
+  citizenUserId      String                    @map("citizen_user_id") @db.Uuid
+  organizationId     String                    @map("organization_id") @db.Uuid
+  areaCode           String                    @map("area_code")
+  conditionDomain    PreventiveConditionDomain @map("condition_domain")
+  observationSummary String                    @map("observation_summary")
+  sourceType         DataSourceType            @default(provider_recorded) @map("source_type")
+  recordedAt         DateTime                  @default(now()) @map("recorded_at") @db.Timestamptz(6)
+
+  assignment   ProviderAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  providerUser UserAccount        @relation("ProviderObservationProvider", fields: [providerUserId], references: [id], onDelete: Restrict)
+  citizenUser  UserAccount        @relation("ProviderObservationCitizen", fields: [citizenUserId], references: [id], onDelete: Restrict)
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([citizenUserId, recordedAt])
+  @@index([areaCode, conditionDomain, recordedAt])
+  @@index([organizationId, recordedAt])
+  @@map("provider_observations")
+}
+
+model FacilityAreaObservation {
+  id              String                    @id @default(uuid()) @db.Uuid
+  organizationId  String                    @map("organization_id") @db.Uuid
+  submittedById   String                    @map("submitted_by_id") @db.Uuid
+  areaCode        String                    @map("area_code")
+  conditionDomain PreventiveConditionDomain @map("condition_domain")
+  caseCount       Int                       @map("case_count")
+  facilityName    String                    @map("facility_name")
+  facilityType    String                    @map("facility_type")
+  batchReference  String?                   @map("batch_reference")
+  submittedAt     DateTime                  @default(now()) @map("submitted_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  submittedBy  UserAccount  @relation("AreaObservationSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+
+  @@index([areaCode, conditionDomain, submittedAt])
+  @@index([organizationId, submittedAt])
+  @@map("facility_area_observations")
 }
 
 // ============================================================================

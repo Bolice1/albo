@@ -8,6 +8,7 @@ import {
   MembershipStatus,
   OrganizationStatus,
   ProviderAssignment,
+  ProviderConfirmationStatus,
   RoleCode,
 } from '@prisma/client';
 import { AppConfigService } from '@config/app-config.service';
@@ -194,6 +195,10 @@ export class AccessPolicyService {
         denialReason = 'organization_inactive';
         continue;
       }
+      if (candidate.confirmationStatus !== ProviderConfirmationStatus.confirmed) {
+        denialReason = 'awaiting_citizen_confirmation';
+        continue;
+      }
       if (!this.hasEquivalentAssignmentScope(candidate.allowedScopes, requiredScope)) {
         denialReason = 'missing_assignment_scope';
         continue;
@@ -307,15 +312,18 @@ export class AccessPolicyService {
       return true;
     }
     const equivalents: Readonly<Record<string, readonly string[]>> = {
-      view_summary: ['overview:read'],
-      'overview:read': ['view_summary'],
-      view_health_inputs: ['health_inputs:read'],
-      'health_inputs:read': ['view_health_inputs'],
-      view_risk_assessments: ['risk_assessments:read'],
-      'risk_assessments:read': ['view_risk_assessments'],
-      record_follow_up: ['follow_ups:write', 'follow_ups:read'],
-      'follow_ups:write': ['record_follow_up'],
-      'follow_ups:read': ['record_follow_up', 'follow_ups:write'],
+      view_summary: ['overview:read', 'health_inputs', 'risk_assessments', 'follow_ups'],
+      'overview:read': ['view_summary', 'health_inputs', 'risk_assessments', 'follow_ups'],
+      view_health_inputs: ['health_inputs:read', 'health_inputs'],
+      'health_inputs:read': ['view_health_inputs', 'health_inputs'],
+      health_inputs: ['view_health_inputs', 'health_inputs:read'],
+      view_risk_assessments: ['risk_assessments:read', 'risk_assessments'],
+      'risk_assessments:read': ['view_risk_assessments', 'risk_assessments'],
+      risk_assessments: ['view_risk_assessments', 'risk_assessments:read'],
+      record_follow_up: ['follow_ups:write', 'follow_ups:read', 'follow_ups'],
+      'follow_ups:write': ['record_follow_up', 'follow_ups'],
+      'follow_ups:read': ['record_follow_up', 'follow_ups:write', 'follow_ups'],
+      follow_ups: ['record_follow_up', 'follow_ups:write', 'follow_ups:read'],
       create_referral: ['referrals:write'],
       'referrals:write': ['create_referral'],
       initiate_consultation: ['consultations:write'],

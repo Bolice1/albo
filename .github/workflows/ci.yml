@@ -186,6 +186,7 @@ jobs:
               INTERNAL_SERVICE_TOKEN=example_placeholder_internal_service_token_test_only \
               ASSISTANT_ENABLED=true \
               CHECKIN_SAFETY_ENABLED=true \
+              REGIONAL_ADVISORIES_ENABLED=true \
               ENABLED_RULE_VERSIONS="lifestyle_ncd_preventive:rules-v1.0.0,malaria_exposure_preventive:rules-v0.1.0-draft,respiratory_air_quality_preventive:rules-v0.1.0-draft,water_hygiene_preventive:rules-v0.1.0-draft,wellbeing_checkin_screener:rules-v0.1.0-draft" \
               uv run uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8099 > /tmp/ai-services.log 2>&1
           ) & # ggignore
@@ -201,7 +202,7 @@ jobs:
           bun run test
 
   frontend:
-    name: Frontend Web App (Bun Lint, Typecheck, Tests & Production Build)
+    name: Frontend Web App (Bun Lint, Audit, Typecheck, Tests & Live Build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -211,11 +212,29 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.2.15"
-      - name: Install locked frontend dependencies
-        run: bun install --frozen-lockfile
-      - name: Lint, typecheck, test & build Next.js app
+      - name: Install locked frontend dependencies & enforce zero critical advisories
+        run: |
+          bun install --frozen-lockfile
+          bun audit --json > /tmp/bun-frontend-audit.json || true
+          bun -e '
+            const fs = require("node:fs");
+            const report = JSON.parse(fs.readFileSync("/tmp/bun-frontend-audit.json", "utf8"));
+            const critical = [];
+            for (const [pkg, advisories] of Object.entries(report)) {
+              for (const adv of advisories) {
+                if (adv.severity === "critical") critical.push(`${pkg}: ${adv.title}`);
+              }
+            }
+            if (critical.length > 0) {
+              console.error("Critical vulnerabilities detected:", critical);
+              process.exit(1);
+            }
+            console.log("bun audit verified: 0 critical advisories.");
+          '
+      - name: Lint, typecheck, test & build Next.js app (live mode)
         env:
-          NEXT_PUBLIC_API_MODE: mock
+          NEXT_PUBLIC_API_MODE: live
+          NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:4000
         run: |
           bun run lint
           bun run typecheck

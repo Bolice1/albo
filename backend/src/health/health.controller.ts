@@ -1,4 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
+import { AppConfigService } from '@config/app-config.service';
 import { Public } from '@common/decorators/public.decorator';
 import { DependencyUnavailableException, ErrorDetail } from '@common/errors/app.exception';
 import { PrismaService } from '@database/prisma.service';
@@ -20,6 +21,31 @@ export interface ReadinessPayload {
     ai_service: 'up' | 'down';
     object_storage: 'up' | 'down';
   };
+}
+
+export interface RuntimeFeaturesPayload {
+  checkins: boolean;
+  assistant: boolean;
+  provider_portal: boolean;
+  consultations: boolean;
+  later_previews: boolean;
+}
+
+@Public()
+@Controller('features')
+export class FeaturesController {
+  constructor(private readonly config: AppConfigService) {}
+
+  @Get()
+  getFeatures(): RuntimeFeaturesPayload {
+    return {
+      checkins: this.config.featureCheckinsEnabled,
+      assistant: this.config.featureAssistantEnabled,
+      provider_portal: this.config.featureProviderPortalEnabled,
+      consultations: this.config.featureProviderPortalEnabled,
+      later_previews: this.config.featureRegionalAdvisoriesEnabled,
+    };
+  }
 }
 
 @Public()

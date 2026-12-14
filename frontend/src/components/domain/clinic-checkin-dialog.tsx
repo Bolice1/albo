@@ -95,24 +95,38 @@ export function ClinicCheckInDialog({ open, onClose }: { open: boolean; onClose:
             </div>
             <p className="mt-3 text-xs font-medium text-ink">Point camera at the clinic&apos;s Albo QR code, or simulate a scan:</p>
             <div className="mt-3 flex flex-wrap justify-center gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => void resolveCode("ALBO-DHHC-4821")}
-                disabled={lookup.isPending}
-              >
-                <QrCode className="size-3.5" aria-hidden /> Scan Demo Hills Health Centre
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => void resolveCode("ALBO-DVCC-7104")}
-                disabled={lookup.isPending}
-              >
-                <QrCode className="size-3.5" aria-hidden /> Scan Demo Valley Clinic
-              </Button>
+              {process.env.NEXT_PUBLIC_API_MODE === "live" ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void resolveCode("ALBO-GASABO-4821")}
+                  disabled={lookup.isPending}
+                >
+                  <QrCode className="size-3.5" aria-hidden /> Scan Gasabo Community Health Centre
+                </Button>
+              ) : (
+                <>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void resolveCode("ALBO-DHHC-4821")}
+                    disabled={lookup.isPending}
+                  >
+                    <QrCode className="size-3.5" aria-hidden /> Scan Demo Hills Health Centre
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void resolveCode("ALBO-DVCC-7104")}
+                    disabled={lookup.isPending}
+                  >
+                    <QrCode className="size-3.5" aria-hidden /> Scan Demo Valley Clinic
+                  </Button>
+                </>
+              )}
             </div>
           </div>
 
@@ -123,7 +137,15 @@ export function ClinicCheckInDialog({ open, onClose }: { open: boolean; onClose:
             }}
             className="space-y-3"
           >
-            <Field id="clinic-join-code" label="Or enter clinic code manually" hint="Example: ALBO-DHHC-4821">
+            <Field
+              id="clinic-join-code"
+              label="Or enter clinic code manually"
+              hint={
+                process.env.NEXT_PUBLIC_API_MODE === "live"
+                  ? "Example: ALBO-GASABO-4821"
+                  : "Example: ALBO-DHHC-4821"
+              }
+            >
               <input
                 id="clinic-join-code"
                 value={code}

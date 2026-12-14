@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     )
     ASSISTANT_ENABLED: bool = False
     CHECKIN_SAFETY_ENABLED: bool = True
+    REGIONAL_ADVISORIES_ENABLED: bool = False
+    K_ANONYMITY_MIN_CONTRIBUTORS: int = Field(default=5, ge=3, le=100)
     ASSISTANT_PROVIDER: AssistantProviderName = "template_stage1"
     LLM_API_BASE_URL: str | None = None
     LLM_API_KEY: str | None = None
@@ -113,6 +115,12 @@ class Settings(BaseSettings):
         ):
             copied["ASSISTANT_ENABLED"] = copied["FEATURE_ASSISTANT_ENABLED"]
         if (
+            "REGIONAL_ADVISORIES_ENABLED" not in copied
+            and "regional_advisories_enabled" not in copied
+            and "FEATURE_REGIONAL_ADVISORIES_ENABLED" in copied
+        ):
+            copied["REGIONAL_ADVISORIES_ENABLED"] = copied["FEATURE_REGIONAL_ADVISORIES_ENABLED"]
+        if (
             "ENABLED_RULE_VERSIONS" not in copied
             and "enabled_rule_versions" not in copied
             and "APPROVED_RISK_RULE_VERSIONS" in copied
@@ -143,6 +151,14 @@ class Settings(BaseSettings):
     @property
     def checkin_safety_enabled(self) -> bool:
         return self.CHECKIN_SAFETY_ENABLED
+
+    @property
+    def regional_advisories_enabled(self) -> bool:
+        return self.REGIONAL_ADVISORIES_ENABLED
+
+    @property
+    def k_anonymity_min_contributors(self) -> int:
+        return self.K_ANONYMITY_MIN_CONTRIBUTORS
 
     @property
     def environment(self) -> EnvironmentName:

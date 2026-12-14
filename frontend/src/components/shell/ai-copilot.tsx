@@ -2,25 +2,39 @@
 
 import { CrisisCard } from "@/components/domain/gated";
 import { AlboMark } from "@/components/shell/sidebar";
+import { api } from "@/lib/api/client";
 import {
   useAdminAccounts,
   useAdminAuditEvents,
   useAdminOrganizations,
   useAreaAdvisories,
   useAssignedCitizens,
+  useConsents,
   useFacilities,
   useFacilityStaffActivity,
+  useFeatures,
   useHealthInputs,
   useMe,
   useOrganizationProviders,
   useRiskAssessments,
 } from "@/lib/api/hooks";
 import { buildCrisisCard, screenMessage } from "@/lib/api/mock-safety";
-import type { CrisisEscalationCard } from "@/lib/api/types";
+import type { AssistantActionCode, CrisisEscalationCard } from "@/lib/api/types";
 import { cn } from "@/lib/format";
 import { ArrowUp, ArrowUpRight, RotateCcw, ShieldCheck, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+
+const IS_LIVE_MODE = process.env.NEXT_PUBLIC_API_MODE === "live";
+
+const LIVE_ACTION_LINKS: Partial<Record<AssistantActionCode, { label: string; href: string }>> = {
+  view_facilities: { label: "Find Verified Care", href: "/care" },
+  view_risk_detail: { label: "Inspect Indicator", href: "/risk" },
+  start_check_in: { label: "Start Check-In", href: "/check-ins" },
+  complete_check_in: { label: "Complete Check-In", href: "/check-ins" },
+  manage_consents: { label: "Consent & Privacy", href: "/settings/consent" },
+  contact_emergency_support: { label: "Emergency Care", href: "/care" },
+};
 
 type CopilotRole = "citizen" | "provider" | "facility" | "admin";
 
@@ -101,6 +115,7 @@ export function AiCopilot({ forceRole }: { forceRole?: CopilotRole }) {
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<CopilotMessage[]>([]);
   const [thinking, setThinking] = useState(false);
+  const [liveConvId, setLiveConvId] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   const role: CopilotRole = forceRole
@@ -115,21 +130,24 @@ export function AiCopilot({ forceRole }: { forceRole?: CopilotRole }) {
 
   const meta = ROLE_META[role];
 
-  // Role-scoped data hooks (only read what this role is allowed to see)
-  const { data: facilities } = useFacilities();
-  const { data: advisories } = useAreaAdvisories();
-  const { data: healthInputs } = useHealthInputs();
-  const { data: riskAssessments } = useRiskAssessments();
-  const { data: assignedCitizens } = useAssignedCitizens();
-  const { data: orgStaff } = useOrganizationProviders();
-  const { data: staffActivity } = useFacilityStaffActivity();
-  const { data: adminAccounts } = useAdminAccounts();
-  const { data: adminOrgs } = useAdminOrganizations();
-  const { data: adminAudits } = useAdminAuditEvents();
+  // Role-scoped data hooks (only read when open and strictly authorized for this role)
+  const { data: features } = useFeatures();
+  const { data: consents } = useConsents({ enabled: open && role === "citizen" });
+  const { data: facilities } = useFacilities("", "", { enabled: open });
+  const { data: advisories } = useAreaAdvisories({ enabled: open && role !== "admin" });
+  const { data: healthInputs } = useHealthInputs(false, { enabled: open && role === "citizen" });
+  const { data: riskAssessments } = useRiskAssessments({ enabled: open && role === "citizen" });
+  const { data: assignedCitizens } = useAssignedCitizens({ enabled: open && role === "provider" });
+  const { data: orgStaff } = useOrganizationProviders({ enabled: open && role === "facility" });
+  const { data: staffActivity } = useFacilityStaffActivity({ enabled: open && role === "facility" });
+  const { data: adminAccounts } = useAdminAccounts({ enabled: open && role === "admin" });
+  const { data: adminOrgs } = useAdminOrganizations({ enabled: open && role === "admin" });
+  const { data: adminAudits } = useAdminAuditEvents({ enabled: open && role === "admin" });
 
   // Clear conversation when switching roles/personas
   useEffect(() => {
     setMessages([]);
+    setLiveConvId(null);
   }, [role]);
 
   useEffect(() => {
@@ -241,8 +259,9 @@ export function AiCopilot({ forceRole }: { forceRole?: CopilotRole }) {
           note: "Preventive area fusion · Not a diagnosis",
         };
       }
+      const orgLabel = orgStaff?.[0]?.organization_name ?? "your verified health center";
       return {
-        text: `Clinic summary: ${orgStaff?.length ?? 0} registered staff under Demo Hills Health Centre and ${advisories?.filter((a) => !a.suppressed && a.advisory_level !== "routine").length ?? 0} active regional advisories. What would you like to do next?`,
+        text: `Clinic summary: ${orgStaff?.length ?? 0} registered staff under ${orgLabel} and ${advisories?.filter((a) => !a.suppressed && a.advisory_level !== "routine").length ?? 0} active regional advisories. What would you like to do next?`,
         actions: [
           { label: "Register Provider", href: "/facility?tab=staff" },
           { label: "Upload CSV Batch", href: "/facility?tab=upload" },
@@ -324,6 +343,45 @@ export function AiCopilot({ forceRole }: { forceRole?: CopilotRole }) {
     };
   }
 
+  async function sendPromptAsync(trimmed: string) {
+    const assistantConsented = Boolean(
+      consents?.some((c) => c.purpose_code === "assistant_conversations" && c.status === "granted"),
+    );
+    if (IS_LIVE_MODE && role === "citizen" && features?.assistant && assistantConsented) {
+      try {
+        let convId = liveConvId;
+        if (!convId) {
+          const created = await api.createConversation();
+          convId = created.id;
+          setLiveConvId(convId);
+        }
+        const turn = await api.sendAssistantMessage(convId, trimmed);
+        const mappedActions = (turn.suggested_actions ?? [])
+          .map((code) => LIVE_ACTION_LINKS[code])
+          .filter((a): a is GuidedAction => Boolean(a));
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: turn.id || `a-${Date.now()}`,
+            sender: "ai",
+            text: turn.text,
+            crisis: turn.crisis_escalation ?? undefined,
+            actions: mappedActions.length > 0 ? mappedActions : [{ label: "Open Full Assistant", href: "/assistant" }],
+            note: turn.disclaimer ?? "Preventive assistant · Not a diagnosis",
+          },
+        ]);
+        setThinking(false);
+        return;
+      } catch {
+        // Fall through to deterministic client-side safety screening if assistant service is unavailable.
+      }
+    }
+
+    const reply = buildRoleReply(trimmed);
+    setMessages((prev) => [...prev, { id: `a-${Date.now()}`, sender: "ai", ...reply }]);
+    setThinking(false);
+  }
+
   function sendPrompt(text: string) {
     const trimmed = text.trim();
     if (!trimmed || thinking) return;
@@ -331,11 +389,7 @@ export function AiCopilot({ forceRole }: { forceRole?: CopilotRole }) {
     const userMsg: CopilotMessage = { id: `u-${Date.now()}`, sender: "user", text: trimmed };
     setMessages((prev) => [...prev, userMsg]);
     setThinking(true);
-    setTimeout(() => {
-      const reply = buildRoleReply(trimmed);
-      setMessages((prev) => [...prev, { id: `a-${Date.now()}`, sender: "ai", ...reply }]);
-      setThinking(false);
-    }, 320);
+    void sendPromptAsync(trimmed);
   }
 
   if (pathname === "/assistant") {

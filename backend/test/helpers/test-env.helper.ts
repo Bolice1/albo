@@ -20,6 +20,8 @@ export const SYNTHETIC_TEST_ENV = {
   FEATURE_ASSISTANT_ENABLED: 'false',
   FEATURE_PROVIDER_PORTAL_ENABLED: 'false',
   FEATURE_CHECKINS_ENABLED: 'false',
+  FEATURE_REGIONAL_ADVISORIES_ENABLED: 'false',
+  REGIONAL_K_ANONYMITY_THRESHOLD: '5',
   APPROVED_RISK_RULE_VERSIONS: 'lifestyle_ncd_preventive:rules-v1.0.0',
 } as const;
 
@@ -70,6 +72,8 @@ export async function resetTestDatabase(prisma: PrismaClient): Promise<void> {
       "notification_preferences",
       "consultations",
       "referrals",
+      "provider_observations",
+      "facility_area_observations",
       "provider_follow_ups",
       "provider_assignments",
       "provider_profiles",
