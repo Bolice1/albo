@@ -4,7 +4,7 @@ import { CurrentUser } from '@common/decorators/current-user.decorator';
 import { Idempotent } from '@common/http/idempotency.interceptor';
 import { CursorPaginationQueryDto } from '@common/http/pagination.util';
 import { RateLimit } from '@common/http/rate-limit.guard';
-import { CreateProviderFollowUpDto } from './dto/facilities-care.dto';
+import { CreateProviderFollowUpDto, CreateProviderObservationDto } from './dto/facilities-care.dto';
 import { FacilitiesCareService } from './facilities-care.service';
 
 @Controller('provider')
@@ -72,5 +72,16 @@ export class ProviderPortalController {
     @Query() query: CursorPaginationQueryDto,
   ) {
     return this.facilitiesCareService.listProviderFollowUps(principal, citizenId, query);
+  }
+
+  @Post(['patients/:citizenId/observations', 'citizens/:citizenId/observations'])
+  @HttpCode(HttpStatus.CREATED)
+  @RateLimit({ category: 'provider_observation_write', limit: 30, windowSeconds: 60 })
+  async createProviderObservation(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('citizenId') citizenId: string,
+    @Body() dto: CreateProviderObservationDto,
+  ) {
+    return this.facilitiesCareService.createProviderObservation(principal, citizenId, dto);
   }
 }

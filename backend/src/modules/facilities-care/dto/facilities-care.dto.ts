@@ -1,6 +1,14 @@
-import { ConsultationStatus, FacilityType, ReferralType } from '@prisma/client';
+import {
+  ConsultationStatus,
+  FacilityType,
+  PreventiveConditionDomain,
+  ReferralType,
+} from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsEnum,
   IsIn,
   IsISO8601,
@@ -14,9 +22,11 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
 } from 'class-validator';
 import { CursorPaginationQueryDto } from '@common/http/pagination.util';
 import type { TravelMode } from '@integrations/maps/directions.adapter';
+import { APPROVED_PROVIDER_ASSIGNMENT_SCOPES } from '@modules/identity-access/dto/admin.dto';
 
 export class SearchFacilitiesQueryDto extends CursorPaginationQueryDto {
   @IsOptional()
@@ -177,4 +187,67 @@ export class CreateProviderFollowUpDto {
   @IsOptional()
   @IsISO8601()
   recommended_follow_up_at?: string;
+}
+
+export class CreateProviderObservationDto {
+  @IsEnum(PreventiveConditionDomain)
+  condition_domain!: PreventiveConditionDomain;
+
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  observation_summary!: string;
+
+  @IsOptional()
+  @IsIn(['provider_recorded', 'facility_reported'])
+  source?: 'provider_recorded' | 'facility_reported';
+}
+
+export class RegisterOrganizationProviderDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  display_name!: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(64)
+  @Matches(/^[a-z0-9._-]+$/i)
+  handle!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  email?: string;
+
+  @IsIn(['provider', 'community_health_worker'])
+  role!: 'provider' | 'community_health_worker';
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(100)
+  specialty!: string;
+}
+
+export class RespondProviderConfirmationDto {
+  @IsIn(['confirmed', 'declined', 'revoked'])
+  decision!: 'confirmed' | 'declined' | 'revoked';
+}
+
+export class CitizenClinicConnectDto {
+  @IsString()
+  @MinLength(4)
+  @MaxLength(64)
+  @Matches(/^[A-Za-z0-9_-]+$/)
+  clinic_code!: string;
+
+  @IsUUID()
+  provider_id!: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(12)
+  @IsString({ each: true })
+  @IsIn(APPROVED_PROVIDER_ASSIGNMENT_SCOPES, { each: true })
+  allowed_scopes!: string[];
 }

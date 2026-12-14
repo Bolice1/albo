@@ -70,13 +70,22 @@ export const qk = {
 
 export const useMe = () => useQuery({ queryKey: qk.me, queryFn: api.getMe });
 export const useFeatures = () => useQuery({ queryKey: qk.features, queryFn: api.getFeatures });
-export const useHealthInputs = (includeHistory = false) =>
-  useQuery({ queryKey: qk.healthInputs(includeHistory), queryFn: () => api.listHealthInputs({ includeHistory }) });
-export const useRiskAssessments = () => useQuery({ queryKey: qk.risk, queryFn: api.listRiskAssessments });
+export const useHealthInputs = (includeHistory = false, opts?: { enabled?: boolean }) =>
+  useQuery({
+    queryKey: qk.healthInputs(includeHistory),
+    queryFn: () => api.listHealthInputs({ includeHistory }),
+    enabled: opts?.enabled ?? true,
+  });
+export const useRiskAssessments = (opts?: { enabled?: boolean }) =>
+  useQuery({ queryKey: qk.risk, queryFn: api.listRiskAssessments, enabled: opts?.enabled ?? true });
 export const useRiskAssessment = (id: string) =>
   useQuery({ queryKey: qk.riskOne(id), queryFn: () => api.getRiskAssessment(id) });
-export const useFacilities = (q = "", service = "") =>
-  useQuery({ queryKey: qk.facilities(q, service), queryFn: () => api.listFacilities({ q, service }) });
+export const useFacilities = (q = "", service = "", opts?: { enabled?: boolean }) =>
+  useQuery({
+    queryKey: qk.facilities(q, service),
+    queryFn: () => api.listFacilities({ q, service }),
+    enabled: opts?.enabled ?? true,
+  });
 export const useFacilityDetail = (
   id: string | null,
   opts?: { from_lat?: number; from_lng?: number; travel_mode?: "driving" | "walking" },
@@ -93,7 +102,8 @@ export const useTrends = () => useQuery({ queryKey: qk.trends, queryFn: api.getT
 export const useEnvironment = () => useQuery({ queryKey: qk.environment, queryFn: api.getEnvironment, retry: false });
 export const useReports = () => useQuery({ queryKey: qk.reports, queryFn: api.listReports });
 export const useConsentPurposes = () => useQuery({ queryKey: qk.consentPurposes, queryFn: api.listConsentPurposes });
-export const useConsents = () => useQuery({ queryKey: qk.consents, queryFn: api.listConsents });
+export const useConsents = (opts?: { enabled?: boolean }) =>
+  useQuery({ queryKey: qk.consents, queryFn: api.listConsents, enabled: opts?.enabled ?? true });
 export const useActivity = () => useQuery({ queryKey: qk.activity, queryFn: api.listActivity });
 
 export function useSaveHealthInput() {
@@ -251,8 +261,8 @@ export function useCancelConsultation() {
   });
 }
 
-export const useAssignedCitizens = () =>
-  useQuery({ queryKey: qk.assigned, queryFn: api.listAssignedCitizens, retry: false });
+export const useAssignedCitizens = (opts?: { enabled?: boolean }) =>
+  useQuery({ queryKey: qk.assigned, queryFn: api.listAssignedCitizens, enabled: opts?.enabled ?? true, retry: false });
 export const useCitizenOverview = (id: string) =>
   useQuery({ queryKey: qk.citizen(id), queryFn: () => api.getCitizenOverview(id), retry: false });
 export function useCreateFollowUp(citizenId: string) {
@@ -275,8 +285,13 @@ export function useCreateProviderObservation(citizenId: string) {
   });
 }
 
-export const useFacilityAreaObservations = () =>
-  useQuery({ queryKey: qk.facilityAreaObservations, queryFn: api.listFacilityAreaObservations, retry: false });
+export const useFacilityAreaObservations = (opts?: { enabled?: boolean }) =>
+  useQuery({
+    queryKey: qk.facilityAreaObservations,
+    queryFn: api.listFacilityAreaObservations,
+    enabled: opts?.enabled ?? true,
+    retry: false,
+  });
 
 export function useSubmitFacilityAreaObservation() {
   const qc = useQueryClient();
@@ -290,8 +305,8 @@ export function useSubmitFacilityAreaObservation() {
   });
 }
 
-export const useAreaAdvisories = () =>
-  useQuery({ queryKey: qk.areaAdvisories, queryFn: api.listAreaAdvisories, retry: false });
+export const useAreaAdvisories = (opts?: { enabled?: boolean }) =>
+  useQuery({ queryKey: qk.areaAdvisories, queryFn: api.listAreaAdvisories, enabled: opts?.enabled ?? true, retry: false });
 
 export function useCheckAreaEntryAdvisory() {
   const qc = useQueryClient();
@@ -301,8 +316,13 @@ export function useCheckAreaEntryAdvisory() {
   });
 }
 
-export const useOrganizationProviders = () =>
-  useQuery({ queryKey: qk.organizationProviders, queryFn: api.listOrganizationProviders, retry: false });
+export const useOrganizationProviders = (opts?: { enabled?: boolean }) =>
+  useQuery({
+    queryKey: qk.organizationProviders,
+    queryFn: api.listOrganizationProviders,
+    enabled: opts?.enabled ?? true,
+    retry: false,
+  });
 
 export function useRegisterOrganizationProvider() {
   const qc = useQueryClient();
@@ -327,11 +347,21 @@ export function useToggleOrganizationProviderStatus() {
   });
 }
 
-export const useFacilityStaffActivity = () =>
-  useQuery({ queryKey: qk.facilityStaffActivity, queryFn: api.listFacilityStaffActivity, retry: false });
+export const useFacilityStaffActivity = (opts?: { enabled?: boolean }) =>
+  useQuery({
+    queryKey: qk.facilityStaffActivity,
+    queryFn: api.listFacilityStaffActivity,
+    enabled: opts?.enabled ?? true,
+    retry: false,
+  });
 
-export const useFacilityCheckInCode = () =>
-  useQuery({ queryKey: qk.facilityCheckInCode, queryFn: api.getFacilityCheckInCode, retry: false });
+export const useFacilityCheckInCode = (opts?: { enabled?: boolean }) =>
+  useQuery({
+    queryKey: qk.facilityCheckInCode,
+    queryFn: api.getFacilityCheckInCode,
+    enabled: opts?.enabled ?? true,
+    retry: false,
+  });
 
 export function useLookupClinicByCode() {
   return useMutation({
@@ -414,11 +444,36 @@ export function useCancelAccountDeletion() {
 
 /* ---------------------------- Platform Admin hooks ------------------------- */
 
-export const useAdminAccounts = () => useQuery({ queryKey: qk.adminAccounts, queryFn: api.adminListAccounts });
-export const useAdminOrganizations = () => useQuery({ queryKey: qk.adminOrganizations, queryFn: api.adminListOrganizations });
-export const useAdminAssignments = () => useQuery({ queryKey: qk.adminAssignments, queryFn: api.adminListAssignments });
-export const useAdminRuleVersions = () => useQuery({ queryKey: qk.adminRuleVersions, queryFn: api.adminListRuleVersions });
-export const useAdminAuditEvents = () => useQuery({ queryKey: qk.adminAuditEvents, queryFn: api.adminListAuditEvents });
+export const useAdminAccounts = (opts?: { enabled?: boolean }) =>
+  useQuery({ queryKey: qk.adminAccounts, queryFn: api.adminListAccounts, enabled: opts?.enabled ?? true, retry: false });
+export const useAdminOrganizations = (opts?: { enabled?: boolean }) =>
+  useQuery({
+    queryKey: qk.adminOrganizations,
+    queryFn: api.adminListOrganizations,
+    enabled: opts?.enabled ?? true,
+    retry: false,
+  });
+export const useAdminAssignments = (opts?: { enabled?: boolean }) =>
+  useQuery({
+    queryKey: qk.adminAssignments,
+    queryFn: api.adminListAssignments,
+    enabled: opts?.enabled ?? true,
+    retry: false,
+  });
+export const useAdminRuleVersions = (opts?: { enabled?: boolean }) =>
+  useQuery({
+    queryKey: qk.adminRuleVersions,
+    queryFn: api.adminListRuleVersions,
+    enabled: opts?.enabled ?? true,
+    retry: false,
+  });
+export const useAdminAuditEvents = (opts?: { enabled?: boolean }) =>
+  useQuery({
+    queryKey: qk.adminAuditEvents,
+    queryFn: api.adminListAuditEvents,
+    enabled: opts?.enabled ?? true,
+    retry: false,
+  });
 
 export function useAdminUpdateAccountStatus() {
   const qc = useQueryClient();

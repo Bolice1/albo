@@ -101,6 +101,8 @@ export const envSchema = z
     FEATURE_ASSISTANT_ENABLED: booleanStringSchema(false),
     FEATURE_PROVIDER_PORTAL_ENABLED: booleanStringSchema(false),
     FEATURE_CHECKINS_ENABLED: booleanStringSchema(false),
+    FEATURE_REGIONAL_ADVISORIES_ENABLED: booleanStringSchema(false),
+    REGIONAL_K_ANONYMITY_THRESHOLD: z.coerce.number().int().min(3).max(100).default(5),
 
     APPROVED_RISK_RULE_VERSIONS: z.string().min(1).default('lifestyle_ncd_preventive:rules-v1.0.0'),
   })

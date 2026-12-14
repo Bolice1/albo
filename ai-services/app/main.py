@@ -62,6 +62,7 @@ def create_app(
         "risk_calculations_total": 0,
         "checkin_screens_total": 0,
         "assistant_turns_total": 0,
+        "regional_advisory_evaluations_total": 0,
         "safety_escalations_total": 0,
         "safety_refusals_total": 0,
     }

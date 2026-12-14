@@ -1,4 +1,15 @@
-import { DataSourceType, FacilityStatus, FacilityType, PrismaClient } from '@prisma/client';
+import {
+  AccountStatus,
+  DataSourceType,
+  FacilityStatus,
+  FacilityType,
+  IdentitySubjectStatus,
+  MembershipStatus,
+  OrganizationStatus,
+  PreventiveConditionDomain,
+  PrismaClient,
+  RoleCode,
+} from '@prisma/client';
 import { assertNonProduction } from '@common/utils/environment.util';
 import { seedReferenceCatalogs } from './seed-reference-catalogs';
 
@@ -262,5 +273,273 @@ export async function seedSyntheticBaseline(
     riskUseCasesCount: refSummary.riskUseCasesCount,
     dataSourcesCount: SYNTHETIC_DATA_SOURCES.length,
     facilitiesCount: SYNTHETIC_FACILITIES.length,
+  };
+}
+
+export interface SyntheticDevPersonasSummary {
+  personasCount: number;
+  organizationId: string;
+  checkinCode: string;
+  areaObservationsCount: number;
+}
+
+const SYNTHETIC_DEV_PERSONAS: ReadonlyArray<{
+  externalSubjectId: string;
+  displayName: string;
+  birthYear: number;
+  administrativeAreaCode: string;
+  roles: ReadonlyArray<RoleCode>;
+}> = [
+  {
+    externalSubjectId: 'sub_synthetic_citizen_001',
+    displayName: 'Amina Uwase (Synthetic)',
+    birthYear: 1994,
+    administrativeAreaCode: 'RW-01-GASABO',
+    roles: [RoleCode.citizen],
+  },
+  {
+    externalSubjectId: 'sub_synthetic_provider_001',
+    displayName: 'Dr. Jean Habimana (Synthetic)',
+    birthYear: 1985,
+    administrativeAreaCode: 'RW-01-GASABO',
+    roles: [RoleCode.citizen, RoleCode.provider],
+  },
+  {
+    externalSubjectId: 'sub_synthetic_facility_001',
+    displayName: 'Gasabo Clinic Official (Synthetic)',
+    birthYear: 1988,
+    administrativeAreaCode: 'RW-01-GASABO',
+    roles: [RoleCode.citizen, RoleCode.facility_user],
+  },
+  {
+    externalSubjectId: 'sub_synthetic_admin_001',
+    displayName: 'Albo Platform Admin (Synthetic)',
+    birthYear: 1982,
+    administrativeAreaCode: 'RW-01-GASABO',
+    roles: [RoleCode.citizen, RoleCode.platform_admin],
+  },
+];
+
+/**
+ * Idempotently seeds the four non-production synthetic dev-auth personas matching
+ * `frontend/src/app/api/dev-auth/token/route.ts`, an active admin-approved health center
+ * (`ALBO-GASABO-4821`), staff memberships, and zero-PII aggregate area observations.
+ * Refuses to execute when `NODE_ENV === 'production'`.
+ */
+export async function seedSyntheticDevPersonas(
+  prisma: PrismaClient,
+  options?: {
+    nodeEnv?: string;
+    issuer?: string;
+  },
+): Promise<SyntheticDevPersonasSummary> {
+  const nodeEnv = options?.nodeEnv ?? process.env.NODE_ENV;
+  assertNonProduction('seedSyntheticDevPersonas', nodeEnv);
+
+  const issuer = options?.issuer ?? process.env.JWT_ISSUER ?? 'https://auth.synthetic.albo.invalid';
+  const now = new Date();
+
+  const roles = await prisma.role.findMany();
+  const roleIdByCode = new Map(roles.map((r) => [r.code, r.id]));
+
+  const accountIdBySubject = new Map<string, string>();
+
+  for (const persona of SYNTHETIC_DEV_PERSONAS) {
+    const existingSubject = await prisma.identitySubject.findUnique({
+      where: {
+        provider_externalSubjectId: {
+          provider: issuer,
+          externalSubjectId: persona.externalSubjectId,
+        },
+      },
+      include: { userAccount: true },
+    });
+
+    let userAccountId: string;
+    if (existingSubject?.userAccount) {
+      userAccountId = existingSubject.userAccount.id;
+      await prisma.userAccount.update({
+        where: { id: userAccountId },
+        data: { accountStatus: AccountStatus.active },
+      });
+      await prisma.userProfile.upsert({
+        where: { userAccountId },
+        update: {
+          displayName: persona.displayName,
+          birthYear: persona.birthYear,
+          administrativeAreaCode: persona.administrativeAreaCode,
+        },
+        create: {
+          userAccountId,
+          displayName: persona.displayName,
+          birthYear: persona.birthYear,
+          administrativeAreaCode: persona.administrativeAreaCode,
+        },
+      });
+    } else {
+      const created = await prisma.identitySubject.create({
+        data: {
+          provider: issuer,
+          externalSubjectId: persona.externalSubjectId,
+          status: IdentitySubjectStatus.active,
+          lastSeenAt: now,
+          userAccount: {
+            create: {
+              accountStatus: AccountStatus.active,
+              preferredLanguage: 'en',
+              timezone: 'Africa/Kigali',
+              profile: {
+                create: {
+                  displayName: persona.displayName,
+                  birthYear: persona.birthYear,
+                  administrativeAreaCode: persona.administrativeAreaCode,
+                },
+              },
+              notificationPreference: {
+                create: {
+                  inAppEnabled: true,
+                  emailEnabled: false,
+                  smsEnabled: false,
+                  pushEnabled: false,
+                  enabledCategories: [],
+                },
+              },
+            },
+          },
+        },
+        include: { userAccount: true },
+      });
+      userAccountId = created.userAccount!.id;
+    }
+
+    for (const roleCode of persona.roles) {
+      const roleId = roleIdByCode.get(roleCode);
+      if (!roleId) continue;
+      const activeGrant = await prisma.userRole.findFirst({
+        where: { userAccountId, roleId, revokedAt: null },
+      });
+      if (!activeGrant) {
+        await prisma.userRole.create({
+          data: { userAccountId, roleId },
+        });
+      }
+    }
+
+    accountIdBySubject.set(persona.externalSubjectId, userAccountId);
+  }
+
+  const checkinCode = 'ALBO-GASABO-4821';
+  const org = await prisma.organization.upsert({
+    where: { checkinCode },
+    update: {
+      name: 'Synthetic Gasabo Community Health Centre',
+      organizationType: 'health_center',
+      administrativeAreaCode: 'RW-01-GASABO',
+      status: OrganizationStatus.active,
+    },
+    create: {
+      name: 'Synthetic Gasabo Community Health Centre',
+      organizationType: 'health_center',
+      administrativeAreaCode: 'RW-01-GASABO',
+      checkinCode,
+      status: OrganizationStatus.active,
+    },
+  });
+
+  const providerUserId = accountIdBySubject.get('sub_synthetic_provider_001')!;
+  const facilityUserId = accountIdBySubject.get('sub_synthetic_facility_001')!;
+
+  for (const [userAccountId, roleCode] of [
+    [providerUserId, RoleCode.provider],
+    [facilityUserId, RoleCode.facility_user],
+  ] as const) {
+    const existingMembership = await prisma.organizationMembership.findFirst({
+      where: {
+        organizationId: org.id,
+        userAccountId,
+        roleCode,
+        status: MembershipStatus.active,
+      },
+    });
+    if (!existingMembership) {
+      await prisma.organizationMembership.create({
+        data: {
+          organizationId: org.id,
+          userAccountId,
+          roleCode,
+          status: MembershipStatus.active,
+        },
+      });
+    }
+  }
+
+  await prisma.providerProfile.upsert({
+    where: { userAccountId: providerUserId },
+    update: {
+      specialtyTags: ['preventive_medicine', 'primary_care'],
+      publicDirectoryVisible: true,
+      organizationId: org.id,
+      licenseVerifiedAt: now,
+    },
+    create: {
+      userAccountId: providerUserId,
+      specialtyTags: ['preventive_medicine', 'primary_care'],
+      publicDirectoryVisible: true,
+      organizationId: org.id,
+      licenseVerifiedAt: now,
+    },
+  });
+
+  const batchReference = 'SYN-SEED-GASABO-V1';
+  const existingBatchCount = await prisma.facilityAreaObservation.count({
+    where: { batchReference },
+  });
+  if (existingBatchCount === 0) {
+    const syntheticObservations: ReadonlyArray<{
+      areaCode: string;
+      conditionDomain: PreventiveConditionDomain;
+      caseCount: number;
+    }> = [
+      {
+        areaCode: 'RW-01-GASABO',
+        conditionDomain: PreventiveConditionDomain.malaria_vector_borne,
+        caseCount: 14,
+      },
+      {
+        areaCode: 'RW-01-GASABO',
+        conditionDomain: PreventiveConditionDomain.respiratory_air_quality,
+        caseCount: 9,
+      },
+      {
+        areaCode: 'RW-01-KICUKIRO',
+        conditionDomain: PreventiveConditionDomain.water_hygiene,
+        caseCount: 7,
+      },
+    ];
+    for (const obs of syntheticObservations) {
+      await prisma.facilityAreaObservation.create({
+        data: {
+          organizationId: org.id,
+          submittedById: facilityUserId,
+          areaCode: obs.areaCode,
+          conditionDomain: obs.conditionDomain,
+          caseCount: obs.caseCount,
+          facilityName: org.name,
+          facilityType: 'health_center',
+          batchReference,
+        },
+      });
+    }
+  }
+
+  const areaObservationsCount = await prisma.facilityAreaObservation.count({
+    where: { batchReference },
+  });
+
+  return {
+    personasCount: SYNTHETIC_DEV_PERSONAS.length,
+    organizationId: org.id,
+    checkinCode,
+    areaObservationsCount,
   };
 }

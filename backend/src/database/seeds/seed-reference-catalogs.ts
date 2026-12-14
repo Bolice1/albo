@@ -256,6 +256,30 @@ export const GOVERNANCE_RISK_USE_CASES: ReadonlyArray<{
       evaluationReference: 'docs/04-artificial-intelligence/MODEL_DOCUMENTATION.md#6',
     },
   },
+  {
+    code: 'regional_area_advisory_fusion',
+    name: 'De-identified regional preventive advisory fusion (Draft)',
+    description:
+      'Non-diagnostic k-anonymity-enforced regional preventive advisory fusion combining area syndromic counts and meteorological/air-quality observations (ADR-021).',
+    intendedUse:
+      'De-identified district/area preventive advisory generation above k-anonymity threshold.',
+    excludedUse:
+      'Never an individual medical diagnosis or official Ministry of Health / RBC outbreak declaration.',
+    requiredInputCategories: ['environmental_exposure'],
+    status: UseCaseStatus.draft,
+    clinicalReviewStatus: ClinicalReviewStatus.draft,
+    ruleVersion: {
+      version: 'regional-fusion-v0.1.0-draft',
+      implementationType: ImplementationType.rule,
+      configurationReference: 'ai-services/risk_engine/regional_fusion.py',
+      effectiveFrom: null,
+      approvalStatus: ClinicalReviewStatus.draft,
+      limitations: [
+        'Non-diagnostic area preventive advisory; enforces k-anonymity suppression and never constitutes an official Ministry of Health or RBC outbreak declaration.',
+      ],
+      evaluationReference: 'docs/06-technical-decisions/DECISIONS.md#adr-021',
+    },
+  },
 ];
 
 export interface ReferenceCatalogSeedSummary {

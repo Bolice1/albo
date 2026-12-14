@@ -127,16 +127,16 @@ const ROLE_CONFIG: Record<
 export function RoleAssistantWorkspace({ role }: { role: WorkspaceRole }) {
   const cfg = ROLE_CONFIG[role];
 
-  // Role-scoped live queries
+  // Role-scoped live queries (strictly gated by active workspace role)
   const { data: facilities } = useFacilities();
-  const { data: assigned } = useAssignedCitizens();
-  const { data: advisories } = useAreaAdvisories();
-  const { data: staff } = useOrganizationProviders();
-  const { data: staffActivity } = useFacilityStaffActivity();
-  const { data: facilityObs } = useFacilityAreaObservations();
-  const { data: adminAccounts } = useAdminAccounts();
-  const { data: adminOrgs } = useAdminOrganizations();
-  const { data: adminAudits } = useAdminAuditEvents();
+  const { data: assigned } = useAssignedCitizens({ enabled: role === "provider" });
+  const { data: advisories } = useAreaAdvisories({ enabled: role === "provider" || role === "facility" });
+  const { data: staff } = useOrganizationProviders({ enabled: role === "facility" });
+  const { data: staffActivity } = useFacilityStaffActivity({ enabled: role === "facility" });
+  const { data: facilityObs } = useFacilityAreaObservations({ enabled: role === "facility" });
+  const { data: adminAccounts } = useAdminAccounts({ enabled: role === "admin" });
+  const { data: adminOrgs } = useAdminOrganizations({ enabled: role === "admin" });
+  const { data: adminAudits } = useAdminAuditEvents({ enabled: role === "admin" });
 
   const [threads, setThreads] = useState<Thread[]>(() => [
     {

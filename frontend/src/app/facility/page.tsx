@@ -45,12 +45,21 @@ import { Suspense, useRef, useState } from "react";
 
 type FacilityTab = "overview" | "staff" | "activity" | "upload" | "report" | "advisories" | "assistant" | "settings";
 
-const SAMPLE_CSV = [
-  "area_code,condition_domain,case_count",
-  "DD-E,malaria_vector_borne,8",
-  "DD-N,respiratory_air_quality,5",
-  "DD-S,water_hygiene,4",
-].join("\n");
+const IS_LIVE_API = process.env.NEXT_PUBLIC_API_MODE === "live";
+
+const SAMPLE_CSV = IS_LIVE_API
+  ? [
+      "area_code,condition_domain,case_count",
+      "RW-01-GASABO,malaria_vector_borne,8",
+      "RW-01-NYARUGENGE,respiratory_air_quality,5",
+      "RW-01-KICUKIRO,water_hygiene,4",
+    ].join("\n")
+  : [
+      "area_code,condition_domain,case_count",
+      "DD-E,malaria_vector_borne,8",
+      "DD-N,respiratory_air_quality,5",
+      "DD-S,water_hygiene,4",
+    ].join("\n");
 
 const DOMAIN_LABEL: Record<PreventiveConditionDomain, string> = {
   malaria_vector_borne: "Malaria / vector-borne",
@@ -158,11 +167,15 @@ function FacilityDashboardView() {
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   // Single area report state
-  const [areaCode, setAreaCode] = useState("DD-E");
+  const [areaCode, setAreaCode] = useState(IS_LIVE_API ? "RW-01-GASABO" : "DD-E");
   const [domain, setDomain] = useState<PreventiveConditionDomain>("malaria_vector_borne");
   const [caseCount, setCaseCount] = useState("6");
   const [singleType, setSingleType] = useState<NewFacilityAreaObservation["facility_type"]>("health_center");
 
+  const activeOrgName =
+    checkInProfile?.organization_name ??
+    staff?.[0]?.organization_name ??
+    (IS_LIVE_API ? "Verified Health Centre" : "Demo Hills Health Centre");
   const activeStaff = staff?.filter((s) => s.status === "active").length ?? 0;
   const totalCasesSubmitted = submissions?.reduce((acc, s) => acc + s.case_count, 0) ?? 0;
   const activeAlerts = advisories?.filter((a) => !a.suppressed && a.advisory_level !== "routine").length ?? 0;
@@ -233,7 +246,7 @@ function FacilityDashboardView() {
     uploadCsv.mutate(
       {
         csvText,
-        facility_name: "Demo Hills Health Centre",
+        facility_name: activeOrgName,
         facility_type: csvFacilityType,
       },
       {
@@ -259,7 +272,7 @@ function FacilityDashboardView() {
         area_code: areaCode,
         condition_domain: domain,
         case_count: Number(caseCount) || 1,
-        facility_name: "Demo Hills Health Centre",
+        facility_name: activeOrgName,
         facility_type: singleType,
       },
       {
@@ -294,7 +307,7 @@ function FacilityDashboardView() {
             <div className="max-w-xl">
               <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-sky-700">
                 <span className="size-1.5 rounded-full bg-low" aria-hidden />
-                Demo Hills Health Centre · Admin-verified
+                {activeOrgName} · Admin-verified
               </p>
               <h1 className="mt-2 font-[var(--font-display)] text-2xl font-bold tracking-tight text-ink sm:text-3xl">
                 Welcome back, Clinic Official!

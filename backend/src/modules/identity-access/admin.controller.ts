@@ -34,7 +34,9 @@ import {
   CreateProviderAssignmentDto,
   GrantRoleDto,
   UpdateAccountStatusDto,
+  UpdateOrganizationStatusDto,
   UpdateProviderAssignmentDto,
+  UpdateRuleVersionStatusDto,
 } from './dto/admin.dto';
 
 @Controller('admin')
@@ -97,6 +99,16 @@ export class AdminController {
     return this.adminService.listOrganizations(pagination);
   }
 
+  @Patch('organizations/:orgId/status')
+  @RateLimit({ category: 'admin_write', limit: 60, windowSeconds: 60 })
+  async updateOrganizationStatus(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('orgId') orgId: string,
+    @Body() dto: UpdateOrganizationStatusDto,
+  ): Promise<OrganizationView> {
+    return this.adminService.updateOrganizationStatus(principal, orgId, dto);
+  }
+
   @Post('organizations/:orgId/memberships')
   @HttpCode(HttpStatus.CREATED)
   @RateLimit({ category: 'admin_write', limit: 60, windowSeconds: 60 })
@@ -106,6 +118,13 @@ export class AdminController {
     @Body() dto: CreateOrganizationMembershipDto,
   ): Promise<OrganizationMembershipView> {
     return this.adminService.createOrganizationMembership(principal, orgId, dto);
+  }
+
+  @Get('provider-assignments')
+  async listProviderAssignments(
+    @Query() pagination: CursorPaginationQueryDto,
+  ): Promise<PaginatedResult<ProviderAssignmentView>> {
+    return this.adminService.listProviderAssignments(pagination);
   }
 
   @Post('provider-assignments')
@@ -137,6 +156,16 @@ export class AdminController {
   @Get('rule-versions')
   async listRuleVersions(): Promise<RuleVersionGovernanceView[]> {
     return this.adminService.listRuleVersions();
+  }
+
+  @Patch('rule-versions/:ruleId/status')
+  @RateLimit({ category: 'admin_write', limit: 60, windowSeconds: 60 })
+  async updateRuleVersionStatus(
+    @CurrentUser() principal: AuthenticatedPrincipal,
+    @Param('ruleId') ruleId: string,
+    @Body() dto: UpdateRuleVersionStatusDto,
+  ): Promise<RuleVersionGovernanceView> {
+    return this.adminService.updateRuleVersionStatus(principal, ruleId, dto);
   }
 
   @Get('audit-events')

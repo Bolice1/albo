@@ -190,4 +190,213 @@ describe("live API contract, DTO mapping, and in-memory session boundary", () =>
     });
     expect(complete.level).toBe("moderate");
   });
+
+  it("reconciles runtime /features, admin lifecycle DTOs, strict FR-045 confirmations, clinic check-in, and regional advisories", async () => {
+    setAccessToken("jwt_live_admin_and_clinic_token", 3600);
+
+    const calls: Array<{ url: string; method: string; body: Record<string, unknown> }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+      calls.push({ url, method, body });
+
+      if (url.endsWith("/features")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              checkins: true,
+              assistant: true,
+              provider_portal: true,
+              consultations: true,
+              later_previews: true,
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/admin/accounts/acc_1/status")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              id: "acc_1",
+              handle: "citizen_syn",
+              display_name: "Citizen Syn",
+              account_status: body.account_status,
+              roles: ["citizen"],
+              created_at: "2026-12-01T10:00:00.000Z",
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/admin/accounts")) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              { id: "11111111-1111-4111-8111-111111111111", handle: "dr_jean", display_name: "Dr. Jean Habimana (Synthetic)", account_status: "active", roles: ["provider"] },
+              { id: "22222222-2222-4222-8222-222222222222", handle: "amina_syn", display_name: "Amina Uwase (Synthetic)", account_status: "active", roles: ["citizen"] },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/admin/organizations") && method === "GET") {
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                id: "33333333-3333-4333-8333-333333333333",
+                name: "Synthetic Gasabo Community Health Centre",
+                organization_type: "health_center",
+                administrative_area_code: "RW-01-GASABO",
+                member_count: 2,
+                status: "active",
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/admin/organizations/33333333-3333-4333-8333-333333333333/status")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              id: "33333333-3333-4333-8333-333333333333",
+              name: "Synthetic Gasabo Community Health Centre",
+              organization_type: "health_center",
+              administrative_area_code: "RW-01-GASABO",
+              member_count: 2,
+              status: body.status,
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/admin/provider-assignments") && method === "POST") {
+        return new Response(
+          JSON.stringify({
+            data: {
+              id: "asg_live_1",
+              provider_name: "Dr. Jean Habimana (Synthetic)",
+              citizen_handle: "amina_syn",
+              organization_name: "Synthetic Gasabo Community Health Centre",
+              status: "active",
+              confirmation_status: "pending",
+              allowed_scopes: body.allowed_scopes,
+              starts_at: "2026-12-14T10:00:00.000Z",
+              ends_at: null,
+            },
+          }),
+          { status: 201 },
+        );
+      }
+      if (url.endsWith("/admin/rule-versions/rule_1/status")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              id: "rule_1",
+              use_case_code: "regional_area_advisory_fusion",
+              version: "regional-fusion-v0.1.0-draft",
+              approval_status: "approved",
+              effective_from: "2026-12-14T10:00:00.000Z",
+              retired_at: null,
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/provider/patients/cit_1/overview")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              assignment_id: "asg_live_1",
+              citizen_user_id: "cit_1",
+              organization_name: "Synthetic Gasabo Community Health Centre",
+              allowed_scopes: ["view_summary"],
+              profile: { display_name: "Amina Uwase (Synthetic)", administrative_area_code: "RW-01-GASABO", birth_year: 1994 },
+              latest_risk_assessment: null,
+              provider_observations: [
+                {
+                  id: "obs_1",
+                  citizen_user_id: "cit_1",
+                  area_code: "RW-01-GASABO",
+                  condition_domain: "malaria_vector_borne",
+                  observation_summary: "Synthetic observation note",
+                  source: "provider_recorded",
+                  organization_name: "Synthetic Gasabo Community Health Centre",
+                  recorded_by: "Dr. Jean Habimana (Synthetic)",
+                  recorded_at: "2026-12-14T10:00:00.000Z",
+                },
+              ],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/regional/advisories")) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                area_code: "RW-01-GASABO",
+                area_name: "Gasabo District, City of Kigali",
+                condition_domain: "malaria_vector_borne",
+                advisory_level: "elevated",
+                suppressed: false,
+                headline: "Preventive malaria advisory",
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ data: [] }), { status: 200 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+    const liveApi = createLiveApi("https://api.albo.test");
+
+    const flags = await liveApi.getFeatures();
+    expect(flags.later_previews).toBe(true);
+    expect(flags.provider_portal).toBe(true);
+
+    const suspended = await liveApi.adminUpdateAccountStatus("acc_1", "suspended");
+    expect(suspended.status).toBe("suspended");
+    expect(calls.find((c) => c.url.endsWith("/admin/accounts/acc_1/status"))?.body).toEqual({
+      account_status: "suspended",
+    });
+
+    const toggledOrg = await liveApi.adminToggleOrganizationStatus("33333333-3333-4333-8333-333333333333");
+    expect(toggledOrg.status).toBe("inactive");
+    expect(toggledOrg.administrative_area).toBe("Gasabo District, City of Kigali");
+
+    const assignment = await liveApi.adminCreateAssignment({
+      provider_name: "Dr. Jean Habimana (Synthetic)",
+      citizen_handle: "amina_syn",
+      organization_name: "Synthetic Gasabo Community Health Centre",
+      allowed_scopes: ["risk_assessments", "follow_ups"],
+    });
+    expect(assignment.confirmation_status).toBe("pending");
+    const postAsg = calls.find((c) => c.url.endsWith("/admin/provider-assignments") && c.method === "POST");
+    expect(postAsg?.body).toEqual({
+      provider_user_id: "11111111-1111-4111-8111-111111111111",
+      citizen_user_id: "22222222-2222-4222-8222-222222222222",
+      organization_id: "33333333-3333-4333-8333-333333333333",
+      allowed_scopes: ["view_summary", "view_risk_assessments", "record_follow_up"],
+    });
+
+    const rule = await liveApi.adminUpdateRuleVersionStatus("rule_1", "active");
+    expect(rule.status).toBe("active");
+
+    const overview = await liveApi.getCitizenOverview("cit_1");
+    expect(overview.citizen.organization_name).toBe("Synthetic Gasabo Community Health Centre");
+    expect(overview.provider_observations).toHaveLength(1);
+
+    const indicators = await liveApi.listRegionalIndicators();
+    expect(indicators).toHaveLength(7);
+    const gasabo = indicators.find((i) => i.area_code === "RW-01-GASABO");
+    expect(gasabo?.suppressed).toBe(false);
+    expect(gasabo?.elevated_share).toBe(0.34);
+  });
 });

@@ -7,6 +7,7 @@ import {
   Consultation,
   ConsultationStatus,
   DataSource,
+  DataSourceType,
   Facility,
   FacilityService as PrismaFacilityService,
   FacilityStatus,
@@ -14,7 +15,9 @@ import {
   HealthInput,
   MembershipStatus,
   OrganizationStatus,
+  PreventiveConditionDomain,
   Prisma,
+  ProviderConfirmationStatus,
   ProviderFollowUp,
   Referral,
   ReferralStatus,
@@ -55,6 +58,7 @@ import { NotificationsReportsService } from '@modules/notifications-reports/noti
 import {
   CreateConsultationDto,
   CreateProviderFollowUpDto,
+  CreateProviderObservationDto,
   CreateReferralDto,
   GetFacilityDetailQueryDto,
   SearchFacilitiesQueryDto,
@@ -149,6 +153,18 @@ export interface ConsultationView {
   updated_at: string;
 }
 
+export interface ProviderPatientObservationView {
+  id: string;
+  citizen_user_id: string;
+  area_code: string;
+  condition_domain: PreventiveConditionDomain;
+  observation_summary: string;
+  source: 'provider_recorded' | 'facility_reported';
+  organization_name: string;
+  recorded_by: string;
+  recorded_at: string;
+}
+
 export interface AssignedCitizenSummaryView {
   assignment_id: string;
   citizen_user_id: string;
@@ -159,12 +175,15 @@ export interface AssignedCitizenSummaryView {
   allowed_scopes: string[];
   starts_at: string;
   ends_at: string | null;
+  latest_level?: string | null;
+  latest_status?: string | null;
 }
 
 export interface ProviderCitizenOverviewView {
   citizen_user_id: string;
   assignment_id: string;
   organization_id: string;
+  organization_name?: string;
   allowed_scopes: string[];
   profile: {
     display_name: string | null;
@@ -184,6 +203,7 @@ export interface ProviderCitizenOverviewView {
     non_diagnostic_notice: string;
   } | null;
   recent_follow_ups_count: number;
+  provider_observations: ProviderPatientObservationView[];
   provenance_notice: string;
 }
 
@@ -1334,6 +1354,7 @@ export class FacilitiesCareService {
       where: {
         providerUserId: principal.userAccountId,
         status: AssignmentStatus.active,
+        confirmationStatus: ProviderConfirmationStatus.confirmed,
         startsAt: { lte: now },
         OR: [{ endsAt: null }, { endsAt: { gte: now } }],
         citizenUser: {
@@ -1360,6 +1381,11 @@ export class FacilitiesCareService {
         citizenUser: {
           include: {
             profile: true,
+            riskAssessments: {
+              where: { status: { in: ['complete', 'limited'] } },
+              orderBy: [{ createdAt: 'desc' }],
+              take: 1,
+            },
           },
         },
       },
@@ -1381,6 +1407,8 @@ export class FacilitiesCareService {
         continue;
       }
 
+      const latestRa = assignment.citizenUser.riskAssessments[0] ?? null;
+
       consentedItems.push({
         createdAtIso: assignment.createdAt.toISOString(),
         view: {
@@ -1393,6 +1421,8 @@ export class FacilitiesCareService {
           allowed_scopes: assignment.allowedScopes,
           starts_at: assignment.startsAt.toISOString(),
           ends_at: assignment.endsAt ? assignment.endsAt.toISOString() : null,
+          latest_level: latestRa && latestRa.status === 'complete' ? latestRa.level : null,
+          latest_status: latestRa ? latestRa.status : null,
         },
       });
 
@@ -1438,35 +1468,54 @@ export class FacilitiesCareService {
       requiredScope: 'view_summary',
     });
 
-    const [citizen, activeHealthInputsCount, latestAssessment, recentFollowUpsCount] =
-      await Promise.all([
-        this.prisma.userAccount.findUniqueOrThrow({
-          where: { id: citizenId },
-          include: { profile: true },
-        }),
-        this.prisma.healthInput.count({
-          where: {
-            userAccountId: citizenId,
-            status: 'active',
-          },
-        }),
-        this.prisma.riskAssessment.findFirst({
-          where: {
-            userAccountId: citizenId,
-            status: { in: ['complete', 'limited'] },
-          },
-          include: {
-            riskUseCase: true,
-            ruleModelVersion: true,
-          },
-          orderBy: [{ createdAt: 'desc' }],
-        }),
-        this.prisma.providerFollowUp.count({
-          where: {
-            citizenUserId: citizenId,
-          },
-        }),
-      ]);
+    const [
+      citizen,
+      org,
+      activeHealthInputsCount,
+      latestAssessment,
+      recentFollowUpsCount,
+      providerObservations,
+    ] = await Promise.all([
+      this.prisma.userAccount.findUniqueOrThrow({
+        where: { id: citizenId },
+        include: { profile: true },
+      }),
+      this.prisma.organization.findUnique({
+        where: { id: verified.assignment.organizationId },
+        select: { name: true },
+      }),
+      this.prisma.healthInput.count({
+        where: {
+          userAccountId: citizenId,
+          status: 'active',
+        },
+      }),
+      this.prisma.riskAssessment.findFirst({
+        where: {
+          userAccountId: citizenId,
+          status: { in: ['complete', 'limited'] },
+        },
+        include: {
+          riskUseCase: true,
+          ruleModelVersion: true,
+        },
+        orderBy: [{ createdAt: 'desc' }],
+      }),
+      this.prisma.providerFollowUp.count({
+        where: {
+          citizenUserId: citizenId,
+        },
+      }),
+      this.prisma.providerObservation.findMany({
+        where: { citizenUserId: citizenId },
+        include: {
+          organization: { select: { name: true } },
+          providerUser: { include: { profile: { select: { displayName: true } } } },
+        },
+        orderBy: [{ recordedAt: 'desc' }],
+        take: 25,
+      }),
+    ]);
 
     await this.auditService.record({
       actorId: principal.userAccountId,
@@ -1487,6 +1536,7 @@ export class FacilitiesCareService {
       citizen_user_id: citizenId,
       assignment_id: verified.assignment.id,
       organization_id: verified.assignment.organizationId,
+      organization_name: org?.name ?? 'Approved organization',
       allowed_scopes: verified.assignment.allowedScopes,
       profile: {
         display_name: citizen.profile?.displayName ?? null,
@@ -1510,9 +1560,112 @@ export class FacilitiesCareService {
           }
         : null,
       recent_follow_ups_count: recentFollowUpsCount,
+      provider_observations: providerObservations.map((obs) => ({
+        id: obs.id,
+        citizen_user_id: obs.citizenUserId,
+        area_code: obs.areaCode,
+        condition_domain: obs.conditionDomain,
+        observation_summary: obs.observationSummary,
+        source:
+          obs.sourceType === DataSourceType.facility_reported
+            ? 'facility_reported'
+            : 'provider_recorded',
+        organization_name: obs.organization.name,
+        recorded_by: obs.providerUser.profile?.displayName ?? 'Assigned healthcare provider',
+        recorded_at: obs.recordedAt.toISOString(),
+      })),
       provenance_notice:
         'Citizen lifestyle inputs are self-reported unless explicitly marked otherwise, and risk indicators are deterministic preventive rules rather than clinical diagnoses.',
     };
+  }
+
+  async createProviderObservation(
+    principal: AuthenticatedPrincipal,
+    citizenId: string,
+    dto: CreateProviderObservationDto,
+  ): Promise<ProviderPatientObservationView> {
+    if (!this.config.featureRegionalAdvisoriesEnabled) {
+      throw new FeatureDisabledException(
+        'Provider observation intake and regional advisories are currently disabled by platform governance.',
+      );
+    }
+
+    const verified = await this.accessPolicy.verifyProviderAccessToCitizen({
+      principal,
+      citizenUserId: citizenId,
+      requiredScope: 'record_follow_up',
+    });
+
+    const [citizen, provider, org] = await Promise.all([
+      this.prisma.userAccount.findUniqueOrThrow({
+        where: { id: citizenId },
+        include: { profile: true },
+      }),
+      this.prisma.userAccount.findUniqueOrThrow({
+        where: { id: principal.userAccountId },
+        include: { profile: true },
+      }),
+      this.prisma.organization.findUniqueOrThrow({
+        where: { id: verified.assignment.organizationId },
+      }),
+    ]);
+
+    const areaCode = citizen.profile?.administrativeAreaCode ?? org.administrativeAreaCode;
+    const sourceType =
+      dto.source === 'facility_reported'
+        ? DataSourceType.facility_reported
+        : DataSourceType.provider_recorded;
+
+    // Provenance-isolated write into `provider_observations` ONLY — never mutates citizen `health_inputs` (FR-040)
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.providerObservation.create({
+        data: {
+          assignmentId: verified.assignment.id,
+          providerUserId: principal.userAccountId,
+          citizenUserId: citizenId,
+          organizationId: org.id,
+          areaCode,
+          conditionDomain: dto.condition_domain,
+          observationSummary: dto.observation_summary.trim(),
+          sourceType,
+        },
+      });
+
+      await this.auditService.record(
+        {
+          actorId: principal.userAccountId,
+          actorType: ActorType.user,
+          action: 'provider.observation_recorded',
+          resourceType: 'provider_observation',
+          resourceId: created.id,
+          outcome: AuditOutcome.succeeded,
+          organizationId: org.id,
+          purposeCode: 'provider_data_sharing',
+          metadata: {
+            assignment_id: verified.assignment.id,
+            area_code: areaCode,
+            condition_domain: created.conditionDomain,
+            source_type: created.sourceType,
+          },
+        },
+        tx,
+      );
+
+      return {
+        id: created.id,
+        citizen_user_id: created.citizenUserId,
+        area_code: created.areaCode,
+        condition_domain: created.conditionDomain,
+        observation_summary: created.observationSummary,
+        source:
+          created.sourceType === DataSourceType.facility_reported
+            ? 'facility_reported'
+            : 'provider_recorded',
+        organization_name: org.name,
+        recorded_by: provider.profile?.displayName ?? 'Assigned healthcare provider',
+        recorded_at: created.recordedAt.toISOString(),
+      };
+    });
   }
 
   async listCitizenHealthInputsForProvider(

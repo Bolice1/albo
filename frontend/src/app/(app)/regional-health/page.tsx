@@ -44,7 +44,9 @@ function RegionalContent() {
   const { data: advisories } = useAreaAdvisories();
   const checkEntry = useCheckAreaEntryAdvisory();
   const { notify } = useToast();
-  const [selected, setSelected] = useState<string>("DD-E");
+  const [selected, setSelected] = useState<string>(
+    process.env.NEXT_PUBLIC_API_MODE === "live" ? "RW-01-GASABO" : "DD-E",
+  );
 
   const points = useMemo(() => {
     if (!data?.length) return [];

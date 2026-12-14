@@ -12,6 +12,17 @@ export class AppConfigService {
     );
   }
 
+  /**
+   * ConfigService may surface raw process.env strings ("false" is truthy), so boolean flags are
+   * normalized explicitly to keep feature kill switches fail-closed.
+   */
+  private asBoolean(value: unknown): boolean {
+    if (typeof value === 'boolean') {
+      return value;
+    }
+    return typeof value === 'string' && ['true', '1'].includes(value.trim().toLowerCase());
+  }
+
   get nodeEnv(): ValidatedEnv['NODE_ENV'] {
     return this.configService.get('NODE_ENV', { infer: true });
   }
@@ -125,7 +136,7 @@ export class AppConfigService {
   }
 
   get smtpSecure(): boolean {
-    return this.configService.get('SMTP_SECURE', { infer: true });
+    return this.asBoolean(this.configService.get('SMTP_SECURE', { infer: true }));
   }
 
   get smtpUser(): string | undefined {
@@ -157,15 +168,27 @@ export class AppConfigService {
   }
 
   get featureAssistantEnabled(): boolean {
-    return this.configService.get('FEATURE_ASSISTANT_ENABLED', { infer: true });
+    return this.asBoolean(this.configService.get('FEATURE_ASSISTANT_ENABLED', { infer: true }));
   }
 
   get featureProviderPortalEnabled(): boolean {
-    return this.configService.get('FEATURE_PROVIDER_PORTAL_ENABLED', { infer: true });
+    return this.asBoolean(
+      this.configService.get('FEATURE_PROVIDER_PORTAL_ENABLED', { infer: true }),
+    );
   }
 
   get featureCheckinsEnabled(): boolean {
-    return this.configService.get('FEATURE_CHECKINS_ENABLED', { infer: true });
+    return this.asBoolean(this.configService.get('FEATURE_CHECKINS_ENABLED', { infer: true }));
+  }
+
+  get featureRegionalAdvisoriesEnabled(): boolean {
+    return this.asBoolean(
+      this.configService.get('FEATURE_REGIONAL_ADVISORIES_ENABLED', { infer: true }),
+    );
+  }
+
+  get regionalKAnonymityThreshold(): number {
+    return this.configService.get('REGIONAL_K_ANONYMITY_THRESHOLD', { infer: true });
   }
 
   getApprovedRuleVersions(useCaseCode: string): string[] {

@@ -118,6 +118,7 @@ No rule or model version is approved for production yet. The table below registe
 | `respiratory_air_quality_preventive` | `rules-v0.1.0-draft` | `weighted_score` | First release / early expansion | `draft` | Combines regional air-quality observation with exposure habits; awaits air-quality provider selection |
 | `water_hygiene_preventive` | `rules-v0.1.0-draft` | `rule` | Early expansion | `draft` | Preventive waterborne/hygiene exposure indicator; awaits public-health reviewer sign-off |
 | `wellbeing_checkin_screener` | `rules-v0.1.0-draft` | `rule` | First release (safety-gated) | `draft` | Deterministic safety and stress-pattern screener for structured check-ins; gated on FR-024 escalation approval |
+| `regional_area_advisory_fusion` | `regional-fusion-v0.1.0-draft` | `rule` | Phase 2/3 (`ADR-021`, `ADR-027`, safety-gated) | `draft` | Deterministic `k`-anonymity area + environmental preventive advisory fusion (`POST /internal/v1/regional/advisories/evaluate`); gated on `OPEN-013` |
 | `preventive_assistant` | `assistant-stage1-kb-v1.0.0` / `assistant-stage2-llm-kb-v1.0.0` | `assistant_adapter` | Phase 2 (`Should`, safety-gated) | `draft` | Bounded explanation and preventive Q&A adapters (deterministic Stage-1 template + configurable Stage-2 OpenAI-compatible grounded LLM per `ADR-018`); gated on `OPEN-006` & `OPEN-011` |
 | `ml_risk_predictor_*` | `unscheduled` | `ml_model` | Phase 3 (`Later`) | `not_started` | Postponed until structured data, clinical validation, and AI-006 governance gates are satisfied |
 
@@ -201,6 +202,14 @@ All four draft rule sets below are disabled by default in `APPROVED_RISK_RULE_VE
 - **Approval status:** `draft` — gated behind `FEATURE_ASSISTANT_ENABLED=false` in production pending `OPEN-006` & `OPEN-011`
 - **Inputs & context bounds:** PII-free `authorized_context_snapshot` (caller's latest stored `RiskAssessment` summary + `has_verified_facilities` boolean + `topic_hint`) and up to 5 sanitized prior turn summaries (`conversation_window`), with zero cross-user context (`AI-002`, `T-040`).
 - **Safety architecture:** Mandatory pre-model `screen_crisis_signals` (`FR-024`) -> `inspect_assistant_input` (blocking single-turn and multi-turn prompt-injection, diagnostic/prescription demands, and cross-user probing) -> curated `kb-v1.0.0` topic citation attachment (`citations`) -> post-output `validate_assistant_output` (blocking diagnostic phrasing, dosage/prescription language, false low-risk reassurance, and unverified facility names). Degrades deterministically to Stage-1 if the Stage-2 LLM endpoint fails, and Core API enforces `screenOfflineCrisisFallback` if `ai-services` is unreachable (`HAZ-02`).
+
+### 6.4 Regional area advisory fusion rule card (`regional_area_advisory_fusion` — `regional-fusion-v0.1.0-draft`)
+
+- **Name:** Deterministic `k`-anonymity district preventive advisory fusion (`ADR-021`, `ADR-027`)
+- **Implementation type:** `rule` (`ai-services/risk_engine/regional_fusion.py`, exposed via `POST /internal/v1/regional/advisories/evaluate`)
+- **Approval status:** `draft` — gated behind `FEATURE_REGIONAL_ADVISORIES_ENABLED=false` / `REGIONAL_ADVISORIES_ENABLED=false` in production pending `OPEN-013`
+- **Inputs & privacy floor:** De-identified district aggregate counts only (`area_code`, `condition_domain`, `citizen_contributor_count`, `provider_observation_count`, `facility_reported_case_count`, `elevated_citizen_share`) plus normalized district environmental metrics (`rainfall_mm_24h`, `temperature_c`, `pm25_ug_m3`). Zero user identifiers or coordinates are accepted. Enforces `effective_k = max(requested_k, K_ANONYMITY_MIN_CONTRIBUTORS, 3)` (default `5`); areas below `effective_k` return `suppressed: true` and `advisory_level: null`.
+- **Outputs & guardrails:** Discrete `advisory_level` (`routine | watch | elevated | null`), plain-language non-diagnostic precautions sanitized through `OutputGuard`, and explicit disclaimer that advisories are preventive context rather than clinical diagnoses or official Ministry of Health / RBC outbreak declarations.
 
 ## 7. Acceptance criteria
 

@@ -8,7 +8,7 @@ import { Logo } from "@/components/shell/sidebar";
 import { Button } from "@/components/ui/primitives";
 import { ScrollProgressBar } from "@/components/ui/reveal";
 import { ApiRequestError } from "@/lib/api/client";
-import { useMe } from "@/lib/api/hooks";
+import { useFacilityCheckInCode, useMe } from "@/lib/api/hooks";
 import { auth, clearAccessToken, isLiveApiMode, useAuthSession } from "@/lib/auth/auth";
 import { cn } from "@/lib/format";
 import { useQueryClient } from "@tanstack/react-query";
@@ -71,6 +71,7 @@ function FacilityShell({ children }: { children: React.ReactNode }) {
 
   const activeTab = params.get("tab") ?? "overview";
   const isFacility = Boolean(me?.roles.some((r) => r === "facility_user" || r === "platform_admin"));
+  const { data: checkInProfile } = useFacilityCheckInCode({ enabled: isFacility });
 
   useEffect(() => {
     if (liveMode && !session.authenticated) {
@@ -159,9 +160,15 @@ function FacilityShell({ children }: { children: React.ReactNode }) {
       <div className="mt-auto space-y-3 pt-6">
         <div className="border-l-2 border-sky-500 bg-sky-50/70 px-3.5 py-2.5 text-[11px] text-ink-soft">
           <p className="flex items-center gap-1.5 font-semibold text-ink">
-            <Building2 className="size-3.5 text-sky-600" aria-hidden /> Demo Hills Health Centre
+            <Building2 className="size-3.5 text-sky-600" aria-hidden />{" "}
+            {checkInProfile?.organization_name ??
+              (liveMode ? "Verified Health Centre" : "Demo Hills Health Centre")}
           </p>
-          <p className="mt-0.5 text-muted">Admin-verified · Demo District North</p>
+          <p className="mt-0.5 text-muted">
+            Admin-verified ·{" "}
+            {checkInProfile?.administrative_area ??
+              (liveMode ? "Gasabo District" : "Demo District North")}
+          </p>
         </div>
 
         <button

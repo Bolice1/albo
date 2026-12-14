@@ -128,12 +128,12 @@ describe('Phase 2A Integration: Identity, Access Control, Consent, Admin & Audit
   }
 
   describe('1. Synthetic Baseline Seed & Database Safety Invariants', () => {
-    it('idempotently seeds all 5 roles, 9 v1 consent purposes, 5 risk use cases, 3 data sources, and 4 PostGIS facilities', async () => {
+    it('idempotently seeds all 5 roles, 9 v1 consent purposes, 6 risk use cases, 3 data sources, and 4 PostGIS facilities', async () => {
       const secondRun = await seedSyntheticBaseline(prisma, 'test');
       expect(secondRun).toEqual({
         rolesCount: 5,
         consentPurposesCount: 9,
-        riskUseCasesCount: 5,
+        riskUseCasesCount: 6,
         dataSourcesCount: 3,
         facilitiesCount: 4,
       });
@@ -147,7 +147,7 @@ describe('Phase 2A Integration: Identity, Access Control, Consent, Admin & Audit
 
       expect(roles).toBe(5);
       expect(purposes).toBe(9);
-      expect(useCases).toBe(5);
+      expect(useCases).toBe(6);
       expect(facilities).toHaveLength(4);
       for (const fac of facilities) {
         expect(fac.contactEmail).toMatch(/@example\.invalid$/);
@@ -661,6 +661,13 @@ describe('Phase 2A Integration: Identity, Access Control, Consent, Admin & Audit
         .expect(201);
       const sharingConsentId: string = sharingConsentRes.body.data.id;
 
+      // Strict FR-045: the citizen must also confirm the admin-created assignment.
+      await request(app.getHttpServer())
+        .post(`/api/v1/me/provider-confirmations/${assignmentId}`)
+        .set('Authorization', `Bearer ${citizenToken}`)
+        .send({ decision: 'confirmed' })
+        .expect(200);
+
       const verified = await accessPolicy.verifyProviderAccessToCitizen({
         principal: providerPrincipal,
         citizenUserId: citizenId,
@@ -847,7 +854,7 @@ describe('Phase 2A Integration: Identity, Access Control, Consent, Admin & Audit
         .get('/api/v1/admin/rule-versions')
         .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
-      expect(adminRules.body.data).toHaveLength(5);
+      expect(adminRules.body.data).toHaveLength(6);
 
       // Admin audit-log read writes an admin.audit_events.read audit event!
       const auditReadRes = await request(app.getHttpServer())

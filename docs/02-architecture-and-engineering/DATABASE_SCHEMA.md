@@ -80,12 +80,12 @@ Candidate attributes:
 Candidate entities:
 
 - `role` (`citizen`, `provider`, `facility_user`, `community_health_worker`, `platform_admin` per `ADR-011`)
-- `organization`
+- `organization` — includes `administrative_area_code` (canonical Rwanda district code) and unique `checkin_code` (`ALBO-<SLUG>-<4HEX>`) for reception QR check-in (`ADR-024`, `ADR-027`)
 - `organization_membership`
 - `provider_profile`
-- `provider_assignment`
+- `provider_assignment` — includes `confirmation_status` (`pending | confirmed | declined | revoked`, default `pending`) and `responded_at` (`FR-045`, `ADR-027`)
 
-An assignment should specify the provider, target user or approved group, organization, scope, start/end dates, and status. A role alone must not grant unrestricted access to health records.
+An assignment specifies the provider, target citizen, organization, allowed scopes, start/end dates, lifecycle `status`, and citizen `confirmation_status`. Admin-created assignments remain invisible to providers until `confirmation_status = "confirmed"`; citizen-initiated QR check-in connections (`POST /api/v1/me/clinic-connect`) start `confirmed`. A role alone never grants access to health records.
 
 ## 5. Consent domain
 
@@ -145,7 +145,7 @@ Candidate attributes:
 - `value` or a controlled typed representation
 - `unit`, where applicable
 - `observed_at`
-- `source_type` — self-reported, imported, provider-recorded, or generated
+- `source_type` — self-reported, imported, provider-recorded, or generated (`facility_reported` supported for facility intake provenance)
 - `source_reference`
 - `supersedes_input_id` — nullable self-referencing foreign key to the superseded `health_inputs.id` (`ADR-017`)
 - `created_at`, `updated_at`
@@ -187,6 +187,24 @@ Candidate attributes:
 - `ingested_at`
 
 Precise user coordinates should not be stored with environmental observations unless required, approved, and protected. Prefer an appropriate area, grid, or geohash precision.
+
+### 6.4 Provider observation (`provider_observations`, `ADR-021`, `ADR-027`)
+
+Stores provenance-isolated clinical/preventive observations recorded by an actively assigned, citizen-confirmed provider (`record_follow_up` scope) without mutating citizen self-reported `health_inputs`:
+
+- `id`, `citizen_user_id`, `provider_user_id`, `organization_id`
+- `area_code` (canonical Rwanda district code)
+- `condition_domain` (`respiratory_air_quality`, `malaria_vector_borne`, `water_hygiene`, `lifestyle_ncd`)
+- `observation_summary` (bounded, non-diagnostic preventive note)
+- `source_type` (`provider_recorded` | `facility_reported`), `recorded_at`
+
+### 6.5 Facility area observation (`facility_area_observations`, `ADR-021`, `ADR-022`, `ADR-027`)
+
+Stores strictly de-identified, zero-PII district-level syndromic/preventive counts submitted singly or via validated CSV batch by active members of admin-approved organizations:
+
+- `id`, `organization_id`, `submitted_by_id`
+- `area_code`, `condition_domain`, `case_count` (`1..10000`)
+- `facility_name`, `facility_type` (`clinic | hospital | pharmacy | health_center`), `batch_reference`, `submitted_at`
 
 ## 7. Provenance and external-source domain
 
