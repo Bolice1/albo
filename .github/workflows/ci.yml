@@ -231,15 +231,16 @@ jobs:
             }
             console.log("bun audit verified: 0 critical advisories.");
           '
-      - name: Lint, typecheck, test & build Next.js app (live mode)
-        env:
-          NEXT_PUBLIC_API_MODE: live
-          NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:4000
+      - name: Lint, typecheck & run unit/contract tests
         run: |
           bun run lint
           bun run typecheck
           bun run test
-          bun run build
+      - name: Build Next.js app (live mode)
+        env:
+          NEXT_PUBLIC_API_MODE: live
+          NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:4000
+        run: bun run build
 
   images:
     name: Hardened Multi-Stage Docker Image Builds
