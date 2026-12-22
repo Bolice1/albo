@@ -54,7 +54,9 @@ for (const path of ["/", "/sign-in", "/sign-up"]) {
 
 test("axe: dashboard", async ({ page }) => {
   await signInAs(page, "Citizen", /\/dashboard/);
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(2000); // let entrance animations settle before measuring contrast
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-  expect(serious.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+  expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" ; ")}`)).toEqual([]);
 });
