@@ -1,8 +1,8 @@
 # Albo project documentation status
 
-**Date:** 2026-12-14  
+**Date:** 2026-12-22  
 **Status:** Approved — all six documentation areas (`01` through `06`) approved (`ADR-001` through `ADR-025`, `ADR-027`, and `ADR-028` accepted/implemented; `ADR-026` proposed for out-of-repo mobile track)  
-**Implementation status:** Full-stack live integration complete across `backend/` (`48/48` Jest tests), `ai-services/` (`156/156` `pytest` tests, `mypy --strict`, `pip-audit`), `frontend/` (`52/52` Vitest tests, Next.js 15 live build), `docker-compose.yml`, and GitHub Actions CI (`ADR-027`, `ADR-028`); `OPEN-006`–`OPEN-013` clinical, legal, and public-health sign-off gates are technically enforced fail-closed in database, backend, and Admin Governance UI pending formal sign-off.
+**Implementation status:** Full-stack live integration complete across `backend/` (`48/48` Jest tests), `ai-services/` (`156/156` `pytest` tests, `mypy --strict`, `pip-audit`), `frontend/` (`52/52` Vitest tests, `12/12` Playwright E2E + `@axe-core/playwright` WCAG 2.1 AA tests, Next.js 15 live build), `docker-compose.yml`, and GitHub Actions CI (`ADR-027`, `ADR-028`); `OPEN-006`–`OPEN-013` clinical, legal, and public-health sign-off gates are technically enforced fail-closed in database, backend, and Admin Governance UI pending formal sign-off.
 
 ## 1. Project foundation approved
 

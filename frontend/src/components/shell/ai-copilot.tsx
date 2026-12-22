@@ -207,7 +207,7 @@ export function AiCopilot({ forceRole }: { forceRole?: CopilotRole }) {
         return {
           text: "Platform administrators manage accounts, roles, organizations, and rule governance, but are strictly blocked from viewing personal citizen health inputs, check-ins, or risk scores (FR-035).",
           actions: [{ label: "View Governance Rules", href: "/admin?tab=governance" }],
-          note: "FR-035 separation of duties",
+          note: "Separation of duties",
         };
       }
       if (q.includes("org") || q.includes("clinic") || q.includes("onboard")) {
@@ -429,7 +429,7 @@ export function AiCopilot({ forceRole }: { forceRole?: CopilotRole }) {
       {/* Slide-Over Role-Aware AI Copilot Drawer */}
       <aside
         aria-label={meta.title}
-        aria-hidden={!open}
+        inert={!open}
         className={cn(
           "fixed inset-y-0 right-0 z-50 flex w-full max-w-[430px] flex-col border-l border-line bg-white transition-transform duration-300 ease-[var(--ease-snappy)]",
           open ? "translate-x-0" : "translate-x-full",

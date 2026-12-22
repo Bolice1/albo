@@ -1,7 +1,7 @@
 "use client";
 
 import { PageHeader, Skeleton, StateBlock } from "@/components/domain";
-import { FeatureGate, PreviewBanner } from "@/components/domain/gated";
+import { FeatureGate } from "@/components/domain/gated";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, Card, Field, inputClass, Segmented } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/select";
@@ -26,11 +26,10 @@ export default function ConsultationsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Consultations"
-        description="Request a consultation with a provider and track its status."
+        description="Request and track provider consultations."
         action={<Button size="lg" onClick={() => setOpen(true)}><Plus /> Request consultation</Button>}
       />
       <FeatureGate flag="consultations" name="Consultations">
-        <PreviewBanner />
         <ConsultationList />
         <RequestDialog open={open} onClose={() => setOpen(false)} />
       </FeatureGate>

@@ -934,7 +934,7 @@ function ReferralsCalendarSection({ className }: { className?: string }) {
                 {hasItem && (
                   <span
                     className={cn("absolute -bottom-1 size-1.5 rounded-full", isToday ? "bg-sky-600" : "bg-sky-500")}
-                    aria-label="Planned visit"
+                    aria-hidden
                   />
                 )}
               </span>

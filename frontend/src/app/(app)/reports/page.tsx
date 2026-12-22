@@ -130,7 +130,7 @@ export default function ReportsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Reports"
-        description="Private summaries of your information in PDF, HTML, or JSON for a period you choose."
+        description="Export private summaries in PDF, HTML, or JSON."
         action={
           <Button variant="accent" onClick={() => setRequestOpen(true)}>
             <Plus /> Request report
@@ -201,7 +201,7 @@ export default function ReportsPage() {
         open={requestOpen}
         onClose={() => setRequestOpen(false)}
         title="Request a report"
-        description="Choose the date range and format for your private summary."
+        description="Select a date range and export format."
       >
         <form
           className="space-y-4"
@@ -246,9 +246,9 @@ export default function ReportsPage() {
               ]}
             />
           </div>
-          <p className="flex items-start gap-2 border-l-[3px] border-sky-400 bg-sky-50/50 px-3 py-2.5 text-xs text-muted">
+          <p className="flex items-start gap-2 border-l-[3px] border-sky-400 bg-sky-50/50 px-3 py-2 text-xs text-muted">
             <Info className="mt-0.5 size-3.5 shrink-0 text-sky-600" aria-hidden />
-            Reports show provenance, rule versions, consented environmental context, and limitations. Presigned download links expire in 5 minutes.
+            Includes sources, rule versions, and limitations. Download links expire in 5 minutes.
           </p>
           {request.isError && <p role="alert" className="text-sm text-high">{request.error.message}</p>}
           <div className="flex justify-end gap-2 pt-2">

@@ -78,23 +78,23 @@ export function ClinicCheckInDialog({ open, onClose }: { open: boolean; onClose:
     <Dialog
       open={open}
       onClose={resetAndClose}
-      title={clinic ? `Select your provider at ${clinic.organization_name}` : "Scan clinic QR or enter code"}
+      title={clinic ? `Select your provider at ${clinic.organization_name}` : "Clinic QR or check-in code"}
       description={
         clinic
-          ? `Verified Albo health center · ${clinic.administrative_area}. Pick the doctor, nurse, or CHW taking care of you.`
-          : "Visiting an Albo-enabled health center? Scan the reception QR code or enter the short clinic code to choose your provider."
+          ? `${clinic.administrative_area} · Choose your provider and shared scopes.`
+          : "Scan a clinic reception QR code or enter its short code."
       }
     >
       {!clinic ? (
         <div className="space-y-5">
           {/* Interactive QR scanner preview */}
-          <div className="relative flex flex-col items-center justify-center rounded-2xl border border-dashed border-sky-300 bg-sky-50/40 px-4 py-6 text-center">
-            <div className="relative grid size-20 place-items-center rounded-2xl border border-sky-200 bg-white text-sky-600">
-              <QrCode className="size-10" aria-hidden />
-              <ScanLine className="animate-float-slow absolute inset-x-0 mx-auto size-12 text-sky-500/70" aria-hidden />
+          <div className="relative flex flex-col items-center justify-center rounded-2xl border border-dashed border-sky-300 bg-sky-50/40 px-4 py-5 text-center">
+            <div className="relative grid size-16 place-items-center rounded-2xl border border-sky-200 bg-white text-sky-600">
+              <QrCode className="size-8" aria-hidden />
+              <ScanLine className="animate-float-slow absolute inset-x-0 mx-auto size-10 text-sky-500/70" aria-hidden />
             </div>
-            <p className="mt-3 text-xs font-medium text-ink">Point camera at the clinic&apos;s Albo QR code, or simulate a scan:</p>
-            <div className="mt-3 flex flex-wrap justify-center gap-2">
+            <p className="mt-2.5 text-xs font-medium text-ink">Quick-fill clinic code:</p>
+            <div className="mt-2.5 flex flex-wrap justify-center gap-2">
               {process.env.NEXT_PUBLIC_API_MODE === "live" ? (
                 <Button
                   type="button"
@@ -103,7 +103,7 @@ export function ClinicCheckInDialog({ open, onClose }: { open: boolean; onClose:
                   onClick={() => void resolveCode("ALBO-GASABO-4821")}
                   disabled={lookup.isPending}
                 >
-                  <QrCode className="size-3.5" aria-hidden /> Scan Gasabo Community Health Centre
+                  <QrCode className="size-3.5" aria-hidden /> Gasabo Health Centre
                 </Button>
               ) : (
                 <>
@@ -114,7 +114,7 @@ export function ClinicCheckInDialog({ open, onClose }: { open: boolean; onClose:
                     onClick={() => void resolveCode("ALBO-DHHC-4821")}
                     disabled={lookup.isPending}
                   >
-                    <QrCode className="size-3.5" aria-hidden /> Scan Demo Hills Health Centre
+                    <QrCode className="size-3.5" aria-hidden /> Hills Health Centre
                   </Button>
                   <Button
                     type="button"
@@ -123,7 +123,7 @@ export function ClinicCheckInDialog({ open, onClose }: { open: boolean; onClose:
                     onClick={() => void resolveCode("ALBO-DVCC-7104")}
                     disabled={lookup.isPending}
                   >
-                    <QrCode className="size-3.5" aria-hidden /> Scan Demo Valley Clinic
+                    <QrCode className="size-3.5" aria-hidden /> Valley Clinic
                   </Button>
                 </>
               )}
@@ -139,18 +139,18 @@ export function ClinicCheckInDialog({ open, onClose }: { open: boolean; onClose:
           >
             <Field
               id="clinic-join-code"
-              label="Or enter clinic code manually"
+              label="Clinic code"
               hint={
                 process.env.NEXT_PUBLIC_API_MODE === "live"
-                  ? "Example: ALBO-GASABO-4821"
-                  : "Example: ALBO-DHHC-4821"
+                  ? "e.g. ALBO-GASABO-4821"
+                  : "e.g. ALBO-DHHC-4821"
               }
             >
               <input
                 id="clinic-join-code"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder="ALBO-DHHC-4821"
+                placeholder={process.env.NEXT_PUBLIC_API_MODE === "live" ? "ALBO-GASABO-4821" : "ALBO-DHHC-4821"}
                 className={cn(inputClass, "font-mono uppercase")}
                 required
               />

@@ -10,11 +10,9 @@ import { CheckCircle2, Plug, ShieldCheck, Watch } from "lucide-react";
 export default function DevicesPage() {
   return (
     <div className="space-y-5">
-      <PageHeader title="Connected devices" description="Bring in steps, sleep and activity from apps you already use." />
+      <PageHeader title="Connected devices" description="Optional step, sleep, and activity sync." />
       <FeatureGate flag="later_previews" name="Device connections">
-        <PreviewBanner phase="later">
-          Device connections are planned for a later phase (FR-010). Nothing is connected or imported in this preview.
-        </PreviewBanner>
+        <PreviewBanner phase="later">Planned capability — no external apps are connected yet.</PreviewBanner>
         <DevicesContent />
       </FeatureGate>
     </div>
@@ -56,13 +54,13 @@ function DevicesContent() {
       </div>
 
       <Card>
-        <CardHeader icon={<ShieldCheck />} title="How connections will work" />
-        <ul className="space-y-3 text-sm text-ink-soft">
+        <CardHeader icon={<ShieldCheck />} title="Privacy rules" />
+        <ul className="space-y-2.5 text-sm text-ink-soft">
           {[
-            "You choose each app and each type of data. Nothing is imported automatically.",
-            "Imported data is labelled “Imported” so you can tell it apart from what you entered.",
-            "You can disconnect at any time. Albo stops importing straight away.",
-            "Albo never shares imported data with other apps.",
+            "Opt-in per app and data category.",
+            "Synced entries are labelled Imported.",
+            "Disconnect anytime to stop imports immediately.",
+            "Never shared back to third-party apps.",
           ].map((t) => (
             <li key={t} className="flex gap-2.5">
               <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-accent-500" aria-hidden />

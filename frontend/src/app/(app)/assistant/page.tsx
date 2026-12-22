@@ -1,7 +1,7 @@
 "use client";
 
 import { Skeleton, StateBlock } from "@/components/domain";
-import { CrisisCard, FeatureGate, PreviewBanner } from "@/components/domain/gated";
+import { CrisisCard, FeatureGate } from "@/components/domain/gated";
 import { RoleAssistantWorkspace } from "@/components/shell/role-assistant-workspace";
 import { Button, ButtonLink } from "@/components/ui/primitives";
 import { ScrollLine } from "@/components/ui/reveal";
@@ -31,16 +31,7 @@ export default function AssistantPage() {
   return (
     <div className="space-y-5">
       <FeatureGate flag="assistant" name="The assistant">
-        {isProviderWorkspace ? (
-          <RoleAssistantWorkspace role="provider" />
-        ) : (
-          <>
-            <PreviewBanner>
-              This assistant uses reviewed templates, not a live AI model. It can explain your Albo information and share general guidance. It isn&apos;t a doctor or an emergency service.
-            </PreviewBanner>
-            <AssistantContent />
-          </>
-        )}
+        {isProviderWorkspace ? <RoleAssistantWorkspace role="provider" /> : <AssistantContent />}
       </FeatureGate>
     </div>
   );

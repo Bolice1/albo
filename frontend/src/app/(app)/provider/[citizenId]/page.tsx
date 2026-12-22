@@ -1,7 +1,7 @@
 "use client";
 
 import { NotDiagnosisNotice, RiskLevelBadge, Skeleton, StateBlock } from "@/components/domain";
-import { FeatureGate, PreviewBanner } from "@/components/domain/gated";
+import { FeatureGate } from "@/components/domain/gated";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, ButtonLink, Card, CardHeader, Field, inputClass } from "@/components/ui/primitives";
 import { IndicatorIcon } from "@/components/ui/section-icons";
@@ -91,13 +91,10 @@ function Overview({ citizenId }: { citizenId: string }) {
         <div className="flex-1">
           <h1 className="text-3xl font-semibold tracking-tight">{citizen.display_name}</h1>
           <p className="text-sm text-muted">
-            {citizen.administrative_area} · born {data.birth_year ?? "unknown"} · {citizen.organization_name}
+            {citizen.administrative_area} · born {data.birth_year ?? "unknown"} · {citizen.organization_name} · Consented scopes only (inputs &amp; indicators read-only)
           </p>
         </div>
       </div>
-      <PreviewBanner>
-        Synthetic person. You see only what this assignment allows. You can add follow-ups, but you can&apos;t change the person&apos;s own inputs or their indicators.
-      </PreviewBanner>
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>

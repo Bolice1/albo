@@ -39,7 +39,7 @@ flowchart TD
 | **API & authorization integration tests** | `backend/test/integration/` | Jest + Supertest + ephemeral PostgreSQL, Redis, & MinIO | Every PR in CI |
 | **OpenAPI & internal AI contract tests** | `backend/test/contracts/`, `ai-services/tests/contracts/` | OpenAPI schema validator, Pydantic v2 contract fixtures | Every PR in CI |
 | **AI safety & evaluation suites** | `ai-services/evaluation/` | Pytest + versioned synthetic benchmark datasets | Every PR touching `ai-services/` or rule configs, plus pre-release |
-| **End-to-end (E2E) & accessibility tests** | `frontend/tests/e2e/` *(deferred with `frontend/` per [ADR-016](../06-technical-decisions/DECISIONS.md))* | Playwright + `@axe-core/playwright` | Every PR affecting vertical slices once `frontend/` is onboarded |
+| **End-to-end (E2E) & accessibility tests** | `frontend/tests/e2e/` *(implemented: runs against the mock API in CI; `bun run test:e2e`)* | Playwright + `@axe-core/playwright` | Every PR affecting vertical slices once `frontend/` is onboarded |
 
 ## 4. Mandatory test suites by domain
 
