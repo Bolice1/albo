@@ -30,14 +30,29 @@ function buildCsp(): string {
     "font-src 'self' data:",
     `connect-src ${connectSrc}`,
     "object-src 'none'",
-    "frame-ancestors 'none'",
+    ...(isDev ? [] : ["frame-ancestors 'none'"]),
     "base-uri 'self'",
     "form-action 'self'",
   ].join("; ");
 }
 
+const isDev = process.env.NODE_ENV !== "production";
+const internalApiOrigin = (
+  process.env.ALBO_INTERNAL_API_ORIGIN ||
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  "http://127.0.0.1:4000"
+).replace(/\/$/, "");
+
 const nextConfig: NextConfig = {
   output: "standalone",
+  async rewrites() {
+    return [
+      {
+        source: "/api/v1/:path*",
+        destination: `${internalApiOrigin}/api/v1/:path*`,
+      },
+    ];
+  },
   async headers() {
     return [
       {
@@ -46,7 +61,7 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: buildCsp() },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "X-Frame-Options", value: "DENY" },
+          ...(isDev ? [] : [{ key: "X-Frame-Options", value: "DENY" }]),
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
         ],
