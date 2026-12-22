@@ -87,7 +87,7 @@ export default function NotificationSettingsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Notifications"
-        description="Choose which reminders and alerts you receive, how, and when Albo should stay quiet."
+        description="Manage alert channels, topics, and quiet hours."
       />
 
       {isLoading && <Skeleton className="h-80" />}
@@ -102,13 +102,13 @@ export default function NotificationSettingsPage() {
               title="External channels need consent"
               action={<ButtonLink href="/settings/consent" variant="secondary" size="sm">Manage consent</ButtonLink>}
             >
-              Email, SMS and push need your <span className="font-medium text-ink">“Send me notifications”</span> consent. In-app notifications still work without it.
+              Enable <span className="font-medium text-ink">“Send me notifications”</span> consent for email, SMS, or push.
             </InlineAlert>
           )}
 
           <div className="grid gap-5 lg:grid-cols-2">
             <Card>
-              <CardHeader icon={<Bell />} title="How to reach you" />
+              <CardHeader icon={<Bell />} title="Channels" />
               <ul className="space-y-3">
                 {CHANNELS.map((c) => {
                   const locked = c.external && !deliveryConsent;
@@ -130,7 +130,7 @@ export default function NotificationSettingsPage() {
             </Card>
 
             <Card>
-              <CardHeader icon={<Inbox />} title="What to tell you about" />
+              <CardHeader icon={<Inbox />} title="Topics" />
               <ul className="space-y-3">
                 {visibleCategories.map((c) => (
                   <li key={c.code}>
@@ -150,7 +150,7 @@ export default function NotificationSettingsPage() {
                   </li>
                 ))}
               </ul>
-              <p className="mt-3 text-xs text-muted">Important safety messages about your account are always shown in Albo.</p>
+              <p className="mt-3 text-xs text-muted">Account safety alerts always appear in-app.</p>
             </Card>
           </div>
 
@@ -159,7 +159,7 @@ export default function NotificationSettingsPage() {
             <Toggle
               id="quiet-hours"
               label="Pause email, SMS and push overnight"
-              body="Notifications wait in your Albo inbox until quiet hours end."
+              body="Alerts wait in your inbox until quiet hours end."
               checked={quietOn}
               onChange={(v) => {
                 setSaved(false);
@@ -196,7 +196,7 @@ export default function NotificationSettingsPage() {
             <Button type="submit" size="lg" disabled={save.isPending}>
               {save.isPending ? "Saving…" : "Save preferences"}
             </Button>
-            {saved && <FormAlert tone="success">Saved. Changes apply to new notifications from now on.</FormAlert>}
+            {saved && <FormAlert tone="success">Preferences saved.</FormAlert>}
             {errorMessage && <FormAlert>{errorMessage}</FormAlert>}
           </div>
         </form>

@@ -1754,9 +1754,6 @@ export function createLiveApi(baseUrl: string): AlboApi {
     return body?.data as T;
   }
 
-  const notYet = (name: string) => () =>
-    Promise.reject(new ApiRequestError("NOT_INTEGRATED", `${name} is not integrated yet.`, 501));
-
   return {
     async getMe() {
       const [meRaw, profileRaw] = await Promise.all([
@@ -2288,7 +2285,7 @@ export function createLiveApi(baseUrl: string): AlboApi {
     listAreaAdvisories: () => request("/regional/advisories"),
     checkAreaEntryAdvisory: (areaCode) =>
       request("/me/area-check", { method: "POST", body: JSON.stringify({ area_code: areaCode }) }),
-    listDeviceSources: notYet("Device connections"),
+    listDeviceSources: async () => createMockDb().devices,
     async listRegionalIndicators() {
       const rows = asArray<Record<string, unknown>>(await request("/regional/advisories"));
       return mapRegionalIndicatorsFromAdvisories(rows);

@@ -14,23 +14,66 @@ test("citizen signs in and sees dashboard with non-diagnostic framing", async ({
   await expect(page.getByText(/not a diagnosis/i).first()).toBeVisible();
 });
 
-for (const path of ["/risk", "/care", "/reports", "/settings/consent", "/check-ins", "/assistant", "/regional-health"]) {
-  test(`citizen page ${path} renders`, async ({ page }) => {
-    await signInAs(page, "Citizen", /\/dashboard/);
+const CITIZEN_PATHS = [
+  "/health-inputs",
+  "/risk",
+  "/care",
+  "/referrals",
+  "/consultations",
+  "/reports",
+  "/notifications",
+  "/settings",
+  "/settings/consent",
+  "/settings/notifications",
+  "/support",
+  "/check-ins",
+  "/assistant",
+  "/regional-health",
+  "/devices",
+];
+
+test("citizen routes render without application errors", async ({ page }) => {
+  test.setTimeout(180_000);
+  await signInAs(page, "Citizen", /\/dashboard/);
+  for (const path of CITIZEN_PATHS) {
     await page.goto(path);
     await expect(page.getByRole("heading").first()).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator("text=/application error|something went wrong/i")).toHaveCount(0);
-  });
-}
+    await expect(page.locator("text=/application error|something went wrong|not integrated yet/i")).toHaveCount(0);
+  }
+});
 
-test("provider and admin portals are role-routed", async ({ page }) => {
+test("assistant surfaces deterministic crisis escalation card on acute emergency input", async ({ page }) => {
+  await signInAs(page, "Citizen", /\/dashboard/);
+  await page.goto("/assistant");
+  await expect(page.getByText(/not a doctor or emergency service/i).first()).toBeVisible({ timeout: 30_000 });
+  const input = page.getByLabel(/message the assistant/i);
+  await input.fill("I have severe chest pain and cannot breathe");
+  await page.getByRole("button", { name: /send message/i }).click();
+  await expect(page.locator('section[role="alert"]')).toBeVisible({ timeout: 15_000 });
+});
+
+test("provider workspace is role-routed and opens consented citizen overview", async ({ page }) => {
   await signInAs(page, "Provider", /\/provider/);
+  await expect(page.getByRole("heading").first()).toBeVisible({ timeout: 30_000 });
+  const citizenLink = page.locator('a[href^="/provider/"]').first();
+  if ((await citizenLink.count()) > 0) {
+    await citizenLink.click();
+    await expect(page).toHaveURL(/\/provider\/.+/, { timeout: 30_000 });
+    await expect(page.getByText(/consented scopes only/i).first()).toBeVisible({ timeout: 30_000 });
+  }
+});
+
+test("clinic facility workspace is role-routed", async ({ page }) => {
+  await signInAs(page, "Clinic", /\/facility/);
   await expect(page.getByRole("heading").first()).toBeVisible({ timeout: 30_000 });
 });
 
-test("admin sees governance workspace", async ({ page }) => {
+test("admin sees governance workspace and sign-off gates", async ({ page }) => {
   await signInAs(page, "Admin", /\/admin/);
   await expect(page.getByRole("heading").first()).toBeVisible({ timeout: 30_000 });
+  await page.goto("/admin?tab=governance");
+  await expect(page.getByText("OPEN-006").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/clinical, legal & public-health sign-offs/i).first()).toBeVisible();
 });
 
 test("no tokens or health payloads in URL or localStorage", async ({ page }) => {

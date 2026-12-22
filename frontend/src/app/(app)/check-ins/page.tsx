@@ -1,7 +1,7 @@
 "use client";
 
 import { PageHeader, Skeleton, StateBlock } from "@/components/domain";
-import { CrisisCard, FeatureGate, PreviewBanner } from "@/components/domain/gated";
+import { CrisisCard, FeatureGate } from "@/components/domain/gated";
 import { Button, ButtonLink, Card, CardHeader, Field } from "@/components/ui/primitives";
 import { CheckInIcon, LedgerIcon, ReadinessIcon } from "@/components/ui/section-icons";
 import { ApiRequestError } from "@/lib/api/client";
@@ -29,9 +29,8 @@ const STATUS: Record<WellbeingCheckIn["safety_status"], { label: string; classNa
 export default function CheckInsPage() {
   return (
     <div className="space-y-5">
-      <PageHeader title="Wellbeing check-ins" description="A one-minute reflection on stress, tiredness and sleep." />
+      <PageHeader title="Wellbeing check-ins" description="Brief reflection on stress, energy, and sleep." />
       <FeatureGate flag="checkins" name="Wellbeing check-ins">
-        <PreviewBanner />
         <CheckInsContent />
       </FeatureGate>
     </div>

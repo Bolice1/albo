@@ -140,14 +140,18 @@ function AdminDashboardView() {
   const [signoffNotes, setSignoffNotes] = useState("");
   const [orgName, setOrgName] = useState("");
   const [orgType, setOrgType] = useState<AdminOrganization["type"]>("health_center");
-  const [orgArea, setOrgArea] = useState("Demo District North");
+  const [orgArea, setOrgArea] = useState(
+    process.env.NEXT_PUBLIC_API_MODE === "live" ? RWANDA_AREA_OPTIONS[0].label : "Demo District North",
+  );
   const [orgOfficialEmail, setOrgOfficialEmail] = useState("");
   const [issuedOrgCreds, setIssuedOrgCreds] = useState<CreatedOrganizationResult | null>(null);
   const [copiedOrg, setCopiedOrg] = useState(false);
 
   const [providerName, setProviderName] = useState("");
   const [citizenHandle, setCitizenHandle] = useState("");
-  const [asgOrg, setAsgOrg] = useState("Demo Hills Health Centre");
+  const [asgOrg, setAsgOrg] = useState(
+    process.env.NEXT_PUBLIC_API_MODE === "live" ? "Gasabo Community Health Centre" : "Demo Hills Health Centre",
+  );
   const [ingestArea, setIngestArea] = useState<string>(RWANDA_AREA_OPTIONS[0].code);
 
   function openSignoffDialog(gate: GovernanceSignoff) {
@@ -221,12 +225,14 @@ function AdminDashboardView() {
       },
       {
         onSuccess: (res) => {
-          registerDynamicMockFacility(res.official_email, res.temporary_password, {
-            id: res.organization.id,
-            display_name: `${res.organization.name} Official`,
-            handle: res.official_email.split("@")[0] ?? "clinic_official",
-            roles: ["facility_user"],
-          });
+          if (process.env.NEXT_PUBLIC_API_MODE !== "live") {
+            registerDynamicMockFacility(res.official_email, res.temporary_password, {
+              id: res.organization.id,
+              display_name: `${res.organization.name} Official`,
+              handle: res.official_email.split("@")[0] ?? "clinic_official",
+              roles: ["facility_user"],
+            });
+          }
           notify({
             tone: "success",
             title: "Organization registered & credentials issued",
@@ -257,7 +263,7 @@ function AdminDashboardView() {
       {
         provider_name: providerName,
         citizen_handle: citizenHandle,
-        organization_name: asgOrg,
+        organization_name: asgOrg.trim() || orgs?.[0]?.name || "Gasabo Community Health Centre",
         allowed_scopes,
       },
       {
@@ -685,7 +691,7 @@ function AdminDashboardView() {
           <Card>
             <CardHeader
               icon={<ShieldConsentIcon />}
-              title="Clinical, legal & public-health sign-offs (OPEN-006 – OPEN-013)"
+              title="Clinical, legal & public-health sign-offs"
               action={
                 <span className="text-xs text-muted">
                   {governance
@@ -695,7 +701,7 @@ function AdminDashboardView() {
               }
             />
             <p className="mb-4 text-xs text-muted">
-              Gated modules remain default-off in production until clinical review, verified Rwanda emergency contacts, Law N° 058/2021 &amp; NCSA privacy compliance, retention periods, and MoH/RBC governance are formally recorded with reviewer evidence. Revoking any approved gate immediately disables dependent features.
+              Gated features remain off in production until every required sign-off is approved. Revoking a gate disables dependent features immediately.
             </p>
             <ul className="divide-y divide-line border-t border-line">
               {governance?.signoffs.map((gate) => (

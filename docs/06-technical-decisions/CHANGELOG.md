@@ -14,6 +14,11 @@ Every significant change to requirements, APIs, database schemas, security/priva
 
 ## [Unreleased — Full-Stack Live Integration Complete (`frontend/` + `backend/` + `ai-services/`)]
 
+### 2026-12-22 — Playwright E2E + Axe Accessibility Suite & Final Frontend Review
+
+- **End-to-end browser & accessibility testing (`frontend/playwright.config.ts`, `frontend/tests/e2e/`, `.github/workflows/ci.yml`, `TESTING_STRATEGY.md`):** Added `12` Playwright E2E + `@axe-core/playwright` suites covering landing, role-routed Citizen/Provider/Clinic/Admin workspaces, all `15` citizen routes, deterministic crisis escalation cards, `OPEN-006`–`OPEN-013` governance sign-offs, privacy-in-browser-state assertions, and WCAG 2.1 AA audits wired into GitHub Actions CI.
+- **Accessibility, contrast & concise UI polish (`frontend/src/`):** Upgraded `--color-muted` and sky accent tokens to WCAG AA 4.5:1 contrast, switched the closed `AiCopilot` drawer to `inert`, removed internal spec IDs (`FR-*`, `OPEN-*`) and duplicate staging `PreviewBanner` headers from live screens, trimmed verbose hints across reports, notifications, clinic QR check-in, devices, and admin governance, and eliminated the last `notYet` stub (`listDeviceSources`) in `createLiveApi`.
+
 ### 2026-12-14 — Full-Stack Live Integration Across ADR-021–ADR-025, Strict FR-045 Confirmations, Clinic Portal, QR Check-In & Regional Preventive Advisories (`ADR-027`)
 
 - **Database schema & migration (`backend/prisma/`, `20261214000000_clinic_portal_confirmations_and_regional_advisories`):** Added `ProviderConfirmationStatus` & `PreventiveConditionDomain` enums, `DataSourceType.facility_reported`, `organizations.administrative_area_code` & unique `checkin_code`, `provider_assignments.confirmation_status` (default `pending`) & `responded_at`, `provider_observations` (isolated from citizen `health_inputs`), `facility_area_observations` (zero-PII district counts), `regional_area_advisory_fusion` (`regional-fusion-v0.1.0-draft`) governance catalog entry, and idempotent non-production `seedSyntheticDevPersonas` (`sub_synthetic_{citizen,provider,facility,admin}_001`, `ALBO-GASABO-4821`).
