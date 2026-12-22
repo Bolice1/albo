@@ -7,10 +7,10 @@ import { cn } from "@/lib/format";
 import { FlaskConical } from "lucide-react";
 
 const FLAGS: { flag: keyof FeatureFlags; label: string; body: string }[] = [
-  { flag: "checkins", label: "Wellbeing check-ins", body: "Needs an approved escalation process (FR-024)." },
-  { flag: "assistant", label: "AI assistant", body: "Needs safety, crisis-contact and vendor approval (OPEN-006, OPEN-011)." },
-  { flag: "consultations", label: "Consultations", body: "Needs provider workflow approval (OPEN-009)." },
-  { flag: "provider_portal", label: "Provider portal", body: "Needs roles, assignments and consent approval (OPEN-009)." },
+  { flag: "checkins", label: "Wellbeing check-ins", body: "Needs an approved escalation process." },
+  { flag: "assistant", label: "AI assistant", body: "Needs safety, crisis-contact and vendor approval." },
+  { flag: "consultations", label: "Consultations", body: "Needs provider workflow approval." },
+  { flag: "provider_portal", label: "Provider portal", body: "Needs roles, assignments and consent approval." },
   { flag: "later_previews", label: "Later-phase previews", body: "Devices and the regional health map (Phase 2+)." },
 ];
 

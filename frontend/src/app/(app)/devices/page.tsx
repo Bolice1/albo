@@ -13,7 +13,7 @@ export default function DevicesPage() {
       <PageHeader title="Connected devices" description="Bring in steps, sleep and activity from apps you already use." />
       <FeatureGate flag="later_previews" name="Device connections">
         <PreviewBanner phase="later">
-          Device connections are planned for a later phase (FR-010). Nothing is connected or imported in this preview.
+          Device connections are coming later. Nothing is connected or imported.
         </PreviewBanner>
         <DevicesContent />
       </FeatureGate>

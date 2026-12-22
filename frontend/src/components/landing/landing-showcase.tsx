@@ -547,7 +547,7 @@ const FLOW_STEPS = [
     title: "Start with transparent consent",
     summary: "Nothing is preselected. Pick exactly what Albo may use and withdraw anytime with one click.",
     previewTitle: "Consent Control Center",
-    previewBadge: "Privacy-first · FR-003",
+    previewBadge: "Privacy-first",
     bullets: [
       "Separate toggles for storage, risk indicators, notifications & sharing",
       "Clear plain-language explanation of what data is used",

@@ -74,7 +74,7 @@ export function buildCrisisCard(category: CrisisEscalationCard["category"], faci
       ? "It sounds like you may be going through something very difficult. Please reach out to someone now: a crisis line, emergency services, or a person you trust. If you are in immediate danger, contact emergency services."
       : "The symptoms you mentioned can be serious. Please contact emergency services or go to the nearest health facility now. Don't wait for an online answer.",
     governance_notice:
-      "Albo is not an emergency service. Contact details shown here are development placeholders pending clinical approval (OPEN-006).",
+      "Albo is not an emergency service. Contact details shown here are development placeholders pending clinical approval.",
     emergency_contacts: CONTACTS[category],
     verified_facilities: facilities
       .filter((f) => f.services.some((s) => /emergency|general|mental/i.test(s)) || /hospital|health centre/i.test(f.type))

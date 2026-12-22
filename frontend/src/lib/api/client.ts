@@ -992,7 +992,7 @@ export function createMockApi(db: MockDb = createMockDb(), delayMs = 250): AlboA
       if (leaked) {
         throw new ApiRequestError(
           "VALIDATION_ERROR",
-          `Upload rejected for privacy (FR-044): remove personal identity column "${leaked}". Only anonymized area counts are permitted.`,
+          `Upload rejected for privacy: remove personal identity column "${leaked}". Only anonymized area counts are permitted.`,
           422,
         );
       }
